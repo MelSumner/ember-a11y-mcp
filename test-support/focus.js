@@ -47,8 +47,16 @@ function visibleChange(prop, snap) {
     const side = prop.split('-')[1];
     return snap[`border-${side}-style`] !== 'none' && parseFloat(snap[`border-${side}-width`]) > 0 && !transparent(snap[`border-${side}-color`]);
   }
-  if (prop === 'text-decoration-line') return snap[prop] !== 'none';
+  if (prop.startsWith('text-decoration')) return snap['text-decoration-line'] !== 'none';
   return true;
+}
+
+function renderedPseudo(snap) {
+  if (['none', 'normal'].includes(snap.content) || snap.display === 'none' || ['hidden', 'collapse'].includes(snap.visibility) || Number(snap.opacity) === 0) return false;
+  if (snap.content !== '""' && snap.content !== "''") return true;
+  return visibleChange('outline-style', snap) || visibleChange('box-shadow', snap) ||
+    ['top', 'right', 'bottom', 'left'].some((side) => visibleChange(`border-${side}-style`, snap)) ||
+    !transparent(snap['background-color']) || snap['background-image'] !== 'none';
 }
 
 function describe(el) {
@@ -147,14 +155,14 @@ export async function focusIndicator(element) {
         const a = before[i][part];
         const b = after[i][part];
         const pseudo = part !== 'self';
-        if ((part === 'before' || part === 'after') && a.content === 'none' && b.content === 'none') continue;
+        if ((part === 'before' || part === 'after') && !renderedPseudo(b)) continue;
         for (const prop of Object.keys(b)) {
-          if (a[prop] === b[prop] || (!pseudo && !visibleChange(prop, b))) continue;
+          if (a[prop] === b[prop] || !visibleChange(prop, b)) continue;
           changes.push({ on: pseudo ? `${on}::${part}` : on, property: prop, before: a[prop], after: b[prop] });
         }
       }
     });
-    const strong = changes.some((c) => c.on.includes('::') || STRONG.includes(family(c.property)));
+    const strong = changes.some((c) => STRONG.includes(family(c.property)) || (c.on.includes('::') && c.property === 'content' && c.after !== '""' && c.after !== "''"));
     // A visually hidden control (e.g. a custom checkbox) shows focus on its label or sibling instead.
     const target = tiny(element) ? list.find((w) => w.on !== 'element' && !w.on.startsWith('ancestor') && changes.some((c) => c.on.startsWith(w.on)))?.el : element;
     return {

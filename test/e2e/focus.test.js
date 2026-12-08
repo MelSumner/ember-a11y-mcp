@@ -78,6 +78,29 @@ describe.skipIf(skip)('focus visibility helper (Chrome)', () => {
     expect(strict).toContain('1 problem(s)');
   });
 
+  test.each([
+    ['display', 'display: none'],
+    ['visibility', 'visibility: hidden'],
+    ['opacity', 'opacity: 0'],
+    ['empty without paint', ''],
+  ])('does not count a non-rendered pseudo-element (%s)', async (_, hidden) => {
+    const page = await open('<button>Save</button>', `button { outline: none; } button::before { content: ''; ${hidden} } button:focus::before { color: red; }`);
+    try {
+      expect(await check(page, 'button')).toMatchObject({ visible: false, on: [] });
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('treats a pseudo-element color-only change as weak', async () => {
+    const page = await open('<button>Save</button>', "button { outline: none; } button::before { content: 'Focus'; color: black; } button:focus::before { color: red; }");
+    try {
+      expect(await check(page, 'button')).toMatchObject({ visible: true, weak: true });
+    } finally {
+      await page.close();
+    }
+  });
+
   test('reports a focused element hidden under a fixed header (2.4.11)', async () => {
     const page = await open('<header>Site</header><button>Under</button>', 'header { position: fixed; top: 0; left: 0; right: 0; height: 80px; background: #fff; } main { padding-top: 10px; }');
     expect((await check(page, 'button')).obscured).toBe('covered by <header> "Site"');
