@@ -20,7 +20,7 @@ Runtime lookups run locally and offline. The guidance is pre-extracted from WCAG
 
 ### 2. Connect it to your agent
 
-The MCP runs through `npx`; no repository clone or project dependency is required. Set `EMBER_A11Y_ROOT` to the Ember app (or monorepo) it may read. It can't read files outside that directory. If omitted, the server uses its working directory.
+The MCP runs through `npx`; no repository clone or project dependency is required. Set `EMBER_A11Y_ROOT` to the Ember app (or monorepo) it may read. It can't read files outside that directory. Inline template filenames are resolved relative to this root, and companion scripts must also resolve inside it. If omitted, the server uses its working directory.
 
 **VS Code (GitHub Copilot):** create `.vscode/mcp.json` in your Ember app:
 
