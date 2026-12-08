@@ -256,6 +256,122 @@ describe('auditProjectSetup', () => {
     });
   });
 
+  test('does not count calls, hooks, and page imports inside strings as coverage', () => {
+    write({
+      ...goodApp,
+      'app/router.js': "Router.map(function () { this.route('admin'); this.route('reports'); });",
+      'tests/test-helper.js': `const example = "setupGlobalA11yHooks(() => true)";`,
+      'tests/pages/reports.js': "export default { visit: visitable('/reports') };",
+      'tests/acceptance/pages-test.js': [
+        `const example = "visit('/admin')";`,
+        `const page = "import reports from 'good-app/tests/pages/reports'";`,
+        "await visit('/');",
+        'await a11yAudit();',
+      ].join('\n'),
+    });
+    const result = auditProjectSetup({ root });
+    expect(find(result, /does not call `setupGlobalA11yHooks`/).status).toBe('warn');
+    expect(find(result, /routes are visited/)).toMatchObject({
+      status: 'warn',
+      message: expect.stringMatching(/^1\/3 routes/),
+      locations: ['admin (/admin)', 'reports (/reports)'],
+    });
+  });
+
+  test('does not count audit calls inside strings as axe coverage', () => {
+    write({
+      ...goodApp,
+      'app/router.js': 'Router.map(function () {});',
+      'tests/test-helper.js': '',
+      'tests/acceptance/pages-test.js': "await visit('/'); const example = 'a11yAudit()';",
+    });
+    expect(find(auditProjectSetup({ root }), /routes are visited/)).toMatchObject({
+      status: 'fail',
+      message: expect.stringMatching(/^0\/1 routes/),
+    });
+  });
+
+  test('parses template-tag tests and imported TypeScript page objects', () => {
+    write({
+      ...goodApp,
+      'app/router.js': "Router.map(function () { this.route('admin'); this.route('reports'); });",
+      'tests/test-helper.js': '',
+      'tests/pages/reports.gts': "export default class Page { <template><div>visit('/admin')</div></template> }\nconst page = visitable('/reports');",
+      'tests/acceptance/pages-test.js': '',
+      'tests/acceptance/typed-test.gts': [
+        "import page from '../pages/reports';",
+        "const path: string = '/';",
+        'class Example { <template><div>visit("/admin")</div></template> }',
+        'await visit(path);',
+        'await a11yAudit();',
+      ].join('\n'),
+    });
+    expect(find(auditProjectSetup({ root }), /routes are visited/)).toMatchObject({
+      status: 'warn',
+      message: expect.stringMatching(/^2\/3 routes/),
+      locations: ['admin (/admin)'],
+    });
+  });
+
+  test('recognizes actual dynamic imports and require calls, but not text in strings', () => {
+    write({
+      ...goodApp,
+      'app/router.js': "Router.map(function () { this.route('admin'); this.route('reports'); this.route('fake'); });",
+      'tests/test-helper.js': '',
+      'tests/pages/admin.js': "export default { visit: visitable('/admin') };",
+      'tests/pages/reports.js': "export default { visit: visitable('/reports') };",
+      'tests/pages/fake.js': "export default { visit: visitable('/fake') };",
+      'tests/acceptance/pages-test.js': [
+        "await import('../pages/admin');",
+        "require('../pages/reports');",
+        `const example = "require('../pages/fake')";`,
+        "await visit('/'); await a11yAudit();",
+      ].join('\n'),
+    });
+    expect(find(auditProjectSetup({ root }), /routes are visited/)).toMatchObject({
+      status: 'warn',
+      message: expect.stringMatching(/^3\/4 routes/),
+      locations: ['fake (/fake)'],
+    });
+  });
+
+  test('reports errors from the template-tag preprocessor as incomplete coverage', () => {
+    write({
+      ...goodApp,
+      'app/router.js': 'Router.map(function () {});',
+      'tests/acceptance/pages-test.js': "await visit('/');",
+      'tests/acceptance/broken.gts': 'const broken: string = ;',
+    });
+    const result = auditProjectSetup({ root });
+    expect(find(result, /routes are visited/)).toMatchObject({
+      status: 'warn',
+      message: expect.stringMatching(/Coverage is incomplete/),
+    });
+    expect(result.checks.find((c) => c.file === 'tests/acceptance/broken.gts')).toMatchObject({ status: 'warn' });
+  });
+
+  test('reports unparseable helper, acceptance and page files without claiming complete coverage', () => {
+    write({
+      ...goodApp,
+      'app/router.js': 'Router.map(function () {});',
+      'tests/test-helper.js': 'const broken = ;',
+      'tests/acceptance/pages-test.js': "import page from '../pages/broken'; await visit('/'); await a11yAudit();",
+      'tests/acceptance/broken-test.ts': 'const broken: string = ;',
+      'tests/pages/broken.js': 'const broken = ;',
+    });
+    const result = auditProjectSetup({ root });
+    expect(find(result, /routes are visited/)).toMatchObject({
+      status: 'warn',
+      message: expect.stringMatching(/^1\/1 routes.*Coverage is incomplete/),
+    });
+    expect(result.checks.filter((c) => /Could not analyze/.test(c.message)).map((c) => [c.area, c.file])).toEqual([
+      ['a11y-testing', 'tests/test-helper.js'],
+      ['route-coverage', 'tests/acceptance/broken-test.ts'],
+      ['route-coverage', 'tests/pages/broken.js'],
+    ]);
+    expect(find(result, /does not call `setupGlobalA11yHooks`/)).toBeUndefined();
+  });
+
   test('recognises quoted and multiple rule names in inline disables', () => {
     write({
       ...goodApp,

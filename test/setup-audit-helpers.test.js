@@ -157,6 +157,32 @@ describe('visitedUrls', () => {
     expect(visitedUrls(src)).toEqual(['/kept//path', '/other']);
     expect(visitedUrls("// visitable('/line');\n/* visitable('/block'); */ visitable('/kept/:id');", { pageObjects: true })).toEqual(['/kept/X']);
   });
+
+  test('ignores call-like strings, template text, regexes, and fake variable declarations', () => {
+    const src = [
+      `const a = "visit('/string')";`,
+      "const b = `visit('/template')`;",
+      "const c = /visit\\('\\/regex'\\)/;",
+      `const d = "const path = '/fake';";`,
+      'visit(path);',
+      "visit('/real');",
+      "const e = `text ${visit('/expression')}`;",
+    ].join('\n');
+    expect(visitedUrls(src)).toEqual(['/real', '/expression']);
+  });
+
+  test('parses TypeScript and template-tag files while ignoring template markup', () => {
+    const src = [
+      "const path: string = '/typed';",
+      'class Example { <template><div>${visit("/markup")}</div></template> }',
+      'visit(path);',
+    ].join('\n');
+    expect(visitedUrls(src, { filename: 'example.gts' })).toEqual(['/typed']);
+  });
+
+  test('ignores string content in page objects but counts actual visitable calls', () => {
+    expect(visitedUrls(`const example = "visitable('/fake')"; visitable('/real/:id');`, { pageObjects: true })).toEqual(['/real/X']);
+  });
 });
 
 describe('workspaceGlobs', () => {
