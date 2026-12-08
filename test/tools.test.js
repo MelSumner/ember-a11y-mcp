@@ -2,10 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { Preprocessor } from 'content-tag';
 import {
   getAriaRole, getAriaAttribute, getHtmlElementRules, getHtmlElementInfo, getHtmlAamMapping, listApgPatterns, getApgPattern, getApgExample,
-  searchGuidance, auditEmberTemplate, generateEmberA11yTests, toKeyEvent,
+  searchGuidance, auditEmberTemplate, generateEmberA11yTests, toKeyEvent, GENERATED_HELPERS,
   getEmberExample, getWcagCriterion, listWcagCriteria, getWcagTechnique,
 } from '../lib/tools.js';
 import { apg, htmlStandard } from '../lib/data/index.js';
@@ -134,6 +135,21 @@ describe('auditEmberTemplate', () => {
 });
 
 describe('generateEmberA11yTests', () => {
+  test('generated numeric state checks reject empty values', () => {
+    const { stateOf, isValid } = runInNewContext(`${GENERATED_HELPERS}\n({ stateOf, isValid })`);
+    const slider = (value) => ({
+      matches: () => false,
+      hasAttribute: () => value !== null,
+      getAttribute: () => value,
+    });
+    for (const value of [null, '', '  ', 'NaN', 'Infinity']) {
+      expect(isValid(stateOf(slider(value), 'aria-valuenow'), 'number'), String(value)).toBe(false);
+    }
+    for (const value of ['0', '-1.5', ' 3 ']) {
+      expect(isValid(stateOf(slider(value), 'aria-valuenow'), 'number'), value).toBe(true);
+    }
+  });
+
   test('maps APG key labels', () => {
     expect(toKeyEvent('Shift + Tab')).toEqual({ key: 'Tab', mods: { shiftKey: true } });
     expect(toKeyEvent('Down Arrow')).toEqual({ key: 'ArrowDown', mods: {} });
