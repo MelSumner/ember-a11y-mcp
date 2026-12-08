@@ -1,5 +1,28 @@
 # Changelog
 
+## Release (2026-12-08)
+
+* ember-a11y-mcp 0.1.6 (patch)
+
+#### :bug: Bug Fix
+* `ember-a11y-mcp`
+  * [#21](https://github.com/MelSumner/ember-a11y-mcp/pull/21) Fix nr 04 fresh styles ([@MelSumner](https://github.com/MelSumner))
+  * [#20](https://github.com/MelSumner/ember-a11y-mcp/pull/20) Fix nr 03 pseudo focus visibility ([@MelSumner](https://github.com/MelSumner))
+  * [#18](https://github.com/MelSumner/ember-a11y-mcp/pull/18) Fix nr 01 companion root ([@MelSumner](https://github.com/MelSumner))
+  * [#17](https://github.com/MelSumner/ember-a11y-mcp/pull/17) Fix 08 readme crlf ([@MelSumner](https://github.com/MelSumner))
+
+#### :memo: Documentation
+* `ember-a11y-mcp`
+  * [#22](https://github.com/MelSumner/ember-a11y-mcp/pull/22) Align README and setup guidance with implementation ([@MelSumner](https://github.com/MelSumner))
+  * [#15](https://github.com/MelSumner/ember-a11y-mcp/pull/15) Added the ability to copy prompts ([@MelSumner](https://github.com/MelSumner))
+
+#### :house: Internal
+* `ember-a11y-mcp`
+  * [#17](https://github.com/MelSumner/ember-a11y-mcp/pull/17) Fix 08 readme crlf ([@MelSumner](https://github.com/MelSumner))
+
+#### Committers: 1
+- Melanie Sumner Temple ([@MelSumner](https://github.com/MelSumner))
+
 ## Release (2026-11-23)
 
 * ember-a11y-mcp 0.1.5 (patch)
