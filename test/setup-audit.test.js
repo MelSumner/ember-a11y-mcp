@@ -216,6 +216,46 @@ describe('auditProjectSetup', () => {
     expect(cov.locations).toEqual(['index (/)', 'login.help (/login/help)', 'settings (/settings)']);
   });
 
+  test('does not count commented visits or commented page-object imports as route coverage', () => {
+    write({
+      ...goodApp,
+      'tests/test-helper.js': "import { start } from 'ember-qunit';\nstart();\n",
+      'app/router.js': "Router.map(function () { this.route('admin'); this.route('reports'); this.route('profile'); });",
+      'tests/pages/admin.js': "export default { visit: visitable('/admin') };",
+      'tests/pages/reports.js': "// visitable('/reports');\nexport default {};",
+      'tests/pages/profile.js': "export default { visit: visitable('/profile') };",
+      'tests/acceptance/pages-test.js': [
+        "// import admin from 'good-app/tests/pages/admin';",
+        "import reports from 'good-app/tests/pages/reports';",
+        "import profile from 'good-app/tests/pages/profile';",
+        "await visit('/'); // visit('/admin');",
+        "/* visit('/reports'); */",
+        'await a11yAudit();',
+      ].join('\n'),
+    });
+    const coverage = find(auditProjectSetup({ root }), /routes are visited/);
+    expect(coverage).toMatchObject({
+      status: 'warn',
+      message: expect.stringMatching(/^2\/4 routes/),
+      locations: ['admin (/admin)', 'reports (/reports)'],
+    });
+  });
+
+  test('does not count commented audit calls or global hooks as axe coverage', () => {
+    write({
+      ...goodApp,
+      'app/router.js': "Router.map(function () { this.route('admin'); });",
+      'tests/test-helper.js': '// setupGlobalA11yHooks(() => true);',
+      'tests/acceptance/pages-test.js': "await visit('/');\n// a11yAudit();",
+    });
+    const coverage = find(auditProjectSetup({ root }), /routes are visited/);
+    expect(coverage).toMatchObject({
+      status: 'fail',
+      message: expect.stringMatching(/^0\/2 routes/),
+      locations: ['index (/)', 'admin (/admin)'],
+    });
+  });
+
   test('recognises quoted and multiple rule names in inline disables', () => {
     write({
       ...goodApp,

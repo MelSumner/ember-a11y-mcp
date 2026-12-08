@@ -47,6 +47,13 @@ describe('stripJsComments', () => {
     expect(stripJsComments(src)).toBe(want);
     expect(stripJsComments(src)).toHaveLength(src.length);
   });
+
+  test('strips comments inside nested template expressions but preserves literal text and regexes', () => {
+    const src = "const x = `// literal ${ { value: `inner ${ /[{}\\/]/.test(s) /* comment */ }` }.value // line\n }`;";
+    const expected = "const x = `// literal ${ { value: `inner ${ /[{}\\/]/.test(s)               }` }.value        \n }`;";
+    expect(stripJsComments(src)).toBe(expected);
+    expect(stripJsComments(src)).toHaveLength(src.length);
+  });
 });
 
 describe('parseRoutes', () => {
@@ -137,6 +144,19 @@ describe('visitedUrls', () => {
     ["let p = '/x'; visitable(p);", []],
     ["mvisitable('/a');", []],
   ])('page objects: %s', (src, want) => expect(visitedUrls(src, { pageObjects: true })).toEqual(want));
+
+  test('ignores commented visits and variable declarations without removing URL literals', () => {
+    const src = [
+      "visit('/kept//path'); // visit('/line')",
+      "/* visit('/block'); */ visit(/* comment */ '/other');",
+      "const unused = '/unused'; // visit(unused);",
+      "// const missing = '/missing';",
+      'visit(missing);',
+      "const value = `text ${ // visit('/in-expression');\n x}`;",
+    ].join('\n');
+    expect(visitedUrls(src)).toEqual(['/kept//path', '/other']);
+    expect(visitedUrls("// visitable('/line');\n/* visitable('/block'); */ visitable('/kept/:id');", { pageObjects: true })).toEqual(['/kept/X']);
+  });
 });
 
 describe('workspaceGlobs', () => {

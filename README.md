@@ -238,7 +238,7 @@ Each check is pass, warn, fail or info, with a fix. Results are also returned as
 
 #### Route coverage
 
-A test counts when it calls `a11yAudit` (or the test helper calls `setupGlobalA11yHooks`) and passes a URL literal to `visit` or a `visitXxx` helper such as `visitWithRedirect`, directly or through a variable initialised with one. Page objects count too: URLs in `visitable('/x/:id')`, or in `visit` calls inside the page object, are covered when such a test imports that page object (whether or not it calls its `visit`). Routes are parsed statically, so treat the result as a guide.
+A test counts when it calls `a11yAudit` (or the test helper calls `setupGlobalA11yHooks`) and passes a URL literal to `visit` or a `visitXxx` helper such as `visitWithRedirect`, directly or through a variable initialised with one. Page objects count too: URLs in `visitable('/x/:id')`, or in `visit` calls inside the page object, are covered when such a test imports that page object (whether or not it calls its `visit`). Commented-out test and helper calls and page-object imports are ignored. Routes are parsed statically, so treat the result as a guide.
 
 ### A11y lint todos
 
