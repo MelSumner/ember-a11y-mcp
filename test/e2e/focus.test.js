@@ -106,6 +106,35 @@ describe.skipIf(skip)('focus visibility helper (Chrome)', () => {
     expect((await check(page, 'button')).obscured).toBe('covered by <header> "Site"');
   });
 
+  test.each([
+    ['stylesheet', '', '.cover { pointer-events: none; }'],
+    ['important stylesheet', '', '#cover { pointer-events: none !important; }'],
+    ['important inline style', 'style="pointer-events: none !important"', ''],
+  ])('warns when a pointer-events-none overlay may cover the focused control (%s)', async (_, inline, rule) => {
+    const page = await open(`<button>Save</button><div id="cover" class="cover" ${inline}></div>`, `.cover { position: fixed; inset: 0; background: white; z-index: 999; } ${rule}`);
+    try {
+      const originalStyle = await page.getAttribute('#cover', 'style');
+      const result = await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }));
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toMatch(/may be covered by <div#cover\.cover>.*check visually.*pointer-events: none/);
+      const strict = await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body, strict: true }).then(() => null, (e) => e.message));
+      expect(strict).toContain('may be covered');
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector('.cover')).pointerEvents)).toBe('none');
+      expect(await page.getAttribute('#cover', 'style')).toBe(originalStyle);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('does not warn for a pointer-events-none element behind the control', async () => {
+    const page = await open('<div class="behind"></div><button>Save</button>', '.behind { position: fixed; inset: 0; pointer-events: none; z-index: -1; }');
+    try {
+      expect((await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }))).warnings).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
   test('uses :focus-visible styles even after a mouse click', async () => {
     const page = await open('<button id="a">A</button><button id="b">B</button>', 'button:focus { outline: none; } button:focus-visible { outline: 2px solid; }');
     await page.click('#a');
