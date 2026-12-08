@@ -251,7 +251,7 @@ A template rarely tells the whole story. `get_related_files` gathers the files t
 - The rest of its unit: template and class; route, controller and route template; a classic addon's `app/` re-export.
 - What it imports, including utilities, helpers and other shared abstractions. Imports are resolved through the app's module prefix, in-repo addons and workspace packages, up to 3 levels deep (`depth`). Other packages are listed by name.
 - Components and dashed helpers or modifiers invoked in its `.hbs` template. `.gjs`/`.gts` templates are covered by their imports.
-- Style files named after the component, or that define its static class names.
+- Style files named after the component, or that define its static class names. Discovery reflects files created, edited or deleted since the previous call.
 - Its tests, including tests in another workspace app (for example an addon's test app).
 - The files that import or invoke it.
 

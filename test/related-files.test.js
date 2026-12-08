@@ -78,6 +78,22 @@ describe('relatedFiles', () => {
     expect(r.unresolved).toEqual(['<Hds::Thing>']);
   });
 
+  test('refreshes stylesheet discovery after files are created, edited and deleted', () => {
+    write({
+      'package.json': { name: 'app', devDependencies: { 'ember-source': '6' } },
+      'app/router.js': 'export default class Router {}',
+      'app/components/card.hbs': '<div class="card">Card</div>',
+    });
+    const styles = () => byRelation(relatedFiles({ root, path: 'app/components/card.hbs' }), 'styles');
+    expect(styles()).toEqual([]);
+    write({ 'app/styles/other.css': '.card { color: red; }' });
+    expect(styles()).toEqual(['app/styles/other.css']);
+    write({ 'app/styles/other.css': '.other { color: blue; }', 'app/styles/card.scss': '.card { color: blue; }' });
+    expect(styles()).toEqual(['app/styles/card.scss']);
+    rmSync(join(root, 'app/styles/card.scss'));
+    expect(styles()).toEqual([]);
+  });
+
   test('follows imports more than one level deep', () => {
     write(monorepo);
     const r = relatedFiles({ root, path: 'apps/web/app/components/user-card.js', depth: 2 });
