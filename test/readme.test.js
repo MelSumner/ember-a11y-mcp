@@ -4,10 +4,11 @@ import { expect, test } from 'vitest';
 
 const readme = readFileSync(fileURLToPath(new URL('../README.md', import.meta.url)), 'utf8');
 
-test('README provides copyable prompt blocks', () => {
-  expect(readme).toMatch(/#### Copy an MCP prompt/);
-  expect(readme).toMatch(/```text\nCheck this Ember project's accessibility tooling setup\./);
-  expect(readme).toMatch(/```text\nBuild an accessible Ember \(Glimmer, \.gjs\) component/);
+test.each([['LF', '\n'], ['CRLF', '\r\n']])('README provides copyable prompt blocks with %s line endings', (_, newline) => {
+  const source = readme.replace(/\r?\n/g, newline);
+  expect(source).toMatch(/#### Copy an MCP prompt/);
+  expect(source).toMatch(/```text\r?\nCheck this Ember project's accessibility tooling setup\./);
+  expect(source).toMatch(/```text\r?\nBuild an accessible Ember \(Glimmer, \.gjs\) component/);
 
   const examplePrompts = [
     'Use ember-a11y to check this project',
@@ -17,6 +18,6 @@ test('README provides copyable prompt blocks', () => {
   ];
 
   for (const prompt of examplePrompts) {
-    expect(readme).toContain(prompt);
+    expect(source).toContain(prompt);
   }
 });
