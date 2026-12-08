@@ -161,7 +161,7 @@ function possibleObscurer(el) {
 
 /**
  * Focus `element` and report how the page's appearance changes.
- * @returns {Promise<{element, description, focused, focusVisible, visible, weak, changes, obscured, obscurationWarning}>}
+ * @returns {Promise<{element, description, focused, focusVisible, visible, weak, pseudoUnverified, changes, obscured, obscurationWarning}>}
  */
 export async function focusIndicator(element) {
   const style = document.createElement('style');
@@ -192,7 +192,11 @@ export async function focusIndicator(element) {
         }
       }
     });
-    const strong = changes.some((c) => STRONG.includes(family(c.property)) || (c.on.includes('::') && c.property === 'content' && c.after !== '""' && c.after !== "''"));
+    const pseudoChanges = changes.filter((c) => /::(?:before|after)$/.test(c.on));
+    const otherChanges = changes.filter((c) => !/::(?:before|after)$/.test(c.on));
+    const isStrong = (c) => STRONG.includes(family(c.property)) || (c.on.includes('::') && c.property === 'content' && c.after !== '""' && c.after !== "''");
+    const strong = (otherChanges.length ? otherChanges : pseudoChanges).some(isStrong);
+    const pseudoUnverified = pseudoChanges.length > 0 && !otherChanges.some(isStrong);
     // A visually hidden control (e.g. a custom checkbox) shows focus on its label or sibling instead.
     const target = tiny(element) ? list.find((w) => w.on !== 'element' && !w.on.startsWith('ancestor') && changes.some((c) => c.on.startsWith(w.on)))?.el : element;
     const coverage = focused && target ? obscured(target) : null;
@@ -201,8 +205,9 @@ export async function focusIndicator(element) {
       description: describe(element),
       focused,
       focusVisible: focused && element.matches(':focus-visible'),
-      visible: focused && changes.length > 0,
+      visible: !focused || !changes.length ? false : otherChanges.length ? true : null,
       weak: changes.length > 0 && !strong,
+      pseudoUnverified,
       changes,
       obscured: coverage,
       obscurationWarning: focused && target && !coverage ? possibleObscurer(target) : null,
@@ -233,16 +238,17 @@ export async function auditFocusVisible({ root = defaultRoot(), exclude } = {}) 
   return {
     results,
     skipped,
-    failures: results.filter((r) => !r.visible || r.obscured),
-    warnings: results.filter((r) => r.visible && !r.obscured && (r.weak || r.obscurationWarning)),
+    failures: results.filter((r) => r.visible === false || r.obscured),
+    warnings: results.filter((r) => r.visible !== false && !r.obscured && (r.weak || r.pseudoUnverified || r.obscurationWarning)),
   };
 }
 
 function problem(r) {
   if (!r.focused) return 'did not receive focus';
-  if (!r.visible) return 'no visible focus indicator (2.4.7 Focus Visible)';
+  if (r.visible === false) return 'no visible focus indicator (2.4.7 Focus Visible)';
   if (r.obscured) return `focused element is hidden, ${r.obscured} (2.4.11 Focus Not Obscured)`;
   const warnings = [];
+  if (r.pseudoUnverified) warnings.push('pseudo-element focus indicator visibility is inconclusive; check visually after focus');
   if (r.weak) warnings.push(`only ${[...new Set(r.changes.map((c) => c.property))].join(', ')} change on focus; check the change has 3:1 contrast (1.4.11)`);
   if (r.obscurationWarning) warnings.push(r.obscurationWarning);
   return warnings.join('; ');
@@ -264,6 +270,6 @@ export async function assertFocusVisible(target, { strict = false } = {}) {
   const el = typeof target === 'string' ? (defaultRoot().querySelector(target) ?? document.querySelector(target)) : target;
   if (!el) throw new Error(`assertFocusVisible: no element matches ${target}`);
   const r = await focusIndicator(el);
-  if (!r.visible || r.obscured || (strict && (r.weak || r.obscurationWarning))) throw new Error(`${r.description}: ${problem(r)}`);
+  if (!r.visible || r.obscured || (strict && (r.weak || r.pseudoUnverified || r.obscurationWarning))) throw new Error(`${r.description}: ${problem(r)}`);
   return r;
 }

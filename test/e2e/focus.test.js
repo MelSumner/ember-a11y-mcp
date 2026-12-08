@@ -30,7 +30,7 @@ async function open(html, css = '') {
 const check = (page, selector) =>
   page.evaluate(async (s) => {
     const r = await window.F.focusIndicator(document.querySelector(s));
-    return { visible: r.visible, weak: r.weak, obscured: r.obscured, on: [...new Set(r.changes.map((c) => `${c.on}:${c.property.replace(/-(top|right|bottom|left).*$|-(style|width|color|offset)$/, '')}`))] };
+    return { visible: r.visible, weak: r.weak, pseudoUnverified: r.pseudoUnverified, obscured: r.obscured, on: [...new Set(r.changes.map((c) => `${c.on}:${c.property.replace(/-(top|right|bottom|left).*$|-(style|width|color|offset)$/, '')}`))] };
   }, selector);
 
 describe.skipIf(skip)('focus visibility helper (Chrome)', () => {
@@ -95,7 +95,43 @@ describe.skipIf(skip)('focus visibility helper (Chrome)', () => {
   test('treats a pseudo-element color-only change as weak', async () => {
     const page = await open('<button>Save</button>', "button { outline: none; } button::before { content: 'Focus'; color: black; } button:focus::before { color: red; }");
     try {
-      expect(await check(page, 'button')).toMatchObject({ visible: true, weak: true });
+      expect(await check(page, 'button')).toMatchObject({ visible: null, weak: true, pseudoUnverified: true });
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('reports an off-screen pseudo indicator as inconclusive rather than visible', async () => {
+    const page = await open('<button>Save</button>', "button { outline: none; } button::before { content: 'Focus'; position: fixed; left: -10000px; color: black; } button:focus::before { color: red; }");
+    try {
+      expect(await check(page, 'button')).toMatchObject({ visible: null, pseudoUnverified: true, obscured: null });
+      const { warnings } = await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }));
+      expect(warnings).toEqual([expect.stringMatching(/visibility is inconclusive.*check visually after focus/)]);
+      for (const strict of [false, true]) {
+        expect(await page.evaluate((s) => window.F.assertFocusVisible('button', { strict: s }).then(() => null, (e) => e.message), strict)).toMatch(/visibility is inconclusive/);
+      }
+      expect(await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body, strict: true }).then(() => null, (e) => e.message))).toMatch(/visibility is inconclusive/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('does not let an unverified pseudo indicator make a weak element change strong', async () => {
+    const page = await open('<button>Save</button>', "button { outline: none; color: black; } button:focus { color: red; } button:focus::before { content: 'Focus'; position: fixed; left: -10000px; border: 2px solid; }");
+    try {
+      expect(await check(page, 'button')).toMatchObject({ visible: true, weak: true, pseudoUnverified: true });
+      expect((await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }))).warnings[0]).toMatch(/visibility is inconclusive/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('accepts a skip link that moves into view and shows an outline on focus', async () => {
+    const page = await open('<a href="#main" class="skip">Skip to content</a><div id="main">Content</div>', '.skip { position: fixed; left: -10000px; top: 0; } .skip:focus { left: 10px; outline: 3px solid blue; }');
+    try {
+      expect(await page.evaluate(() => document.querySelector('.skip').getBoundingClientRect().right)).toBeLessThan(0);
+      expect(await check(page, '.skip')).toMatchObject({ visible: true, pseudoUnverified: false, obscured: null });
+      expect((await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }))).warnings).toEqual([]);
     } finally {
       await page.close();
     }
