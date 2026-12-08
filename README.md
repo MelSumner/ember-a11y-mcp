@@ -3,11 +3,9 @@
 Accessibility help for Ember.js apps, built on the W3C specs. It has two parts:
 
 - **An [MCP](https://modelcontextprotocol.io) server** for AI coding agents (GitHub Copilot, Claude and others). Your agent can check your project's accessibility setup, audit templates, look up WCAG, ARIA and APG guidance, and generate accessibility tests.
-- **`ember-a11y-lint`**, a command-line linter for `.hbs`, `.gjs` and `.gts` templates. Every finding links to the spec and WCAG criterion behind it and, where possible, shows a fix.
+- **`ember-a11y-lint`**, a command-line linter for `.hbs`, `.gjs` and `.gts` templates. Findings include WCAG and spec references where available and, where possible, show a fix.
 
-Runtime lookups run locally and offline. The guidance is pre-extracted from WCAG 2.2, WAI-ARIA 1.2, the WHATWG HTML Living Standard, HTML-AAM 1.0, ARIA in HTML, the ARIA Authoring Practices Guide (APG) and the [Helios Design System](https://helios.hashicorp.design) (HDS) Ember components, plus Ember-specific guidance. Refreshing the HTML Standard snapshot requires network access.
-| `get_html_aam_mapping` | HTML-AAM element and attribute mappings to WAI-ARIA, computed roles and platform accessibility APIs, plus HTML accessible-name/description computations |
-| `get_html_element_info` | WHATWG HTML element definition, applicable global/element-specific content attributes, direct attribute validity checks, and focus/`tabindex` rules |
+Runtime lookups run locally and offline. The guidance is pre-extracted from WCAG 2.2, WAI-ARIA 1.2, the WHATWG HTML Living Standard, HTML-AAM 1.0, ARIA in HTML, the ARIA Authoring Practices Guide (APG) and the [Helios Design System](https://helios.hashicorp.design) (HDS) Ember components, plus Ember-specific guidance. Installing with `npx` may require network access; refreshing the HTML Standard snapshot also requires it.
 
 > Automated checks find only some accessibility issues. Keep testing with a keyboard, a screen reader, zoom and contrast tools. This tool's output is not a conformance determination.
 
@@ -20,7 +18,11 @@ Runtime lookups run locally and offline. The guidance is pre-extracted from WCAG
 
 ### 2. Connect it to your agent
 
-The MCP runs through `npx`; no repository clone or project dependency is required. Set `EMBER_A11Y_ROOT` to the Ember app (or monorepo) it may read. It can't read files outside that directory. Inline template filenames are resolved relative to this root, and companion scripts must also resolve inside it. If omitted, the server uses its working directory.
+The MCP runs through `npx`; no repository clone or project dependency is required. Set `EMBER_A11Y_ROOT` to the Ember app or monorepo being analyzed; if omitted, the server uses its working directory. File-path inputs and template companion scripts are checked against this root, and inline template filenames are resolved relative to it.
+
+**Security limitation:** Do not rely on `EMBER_A11Y_ROOT` as a complete filesystem boundary for untrusted workspaces. For example, related-file discovery and component resolution can follow project metadata symlinks outside the root. Use only trusted workspaces until this is addressed.
+
+The commands below use the published package, which may not include changes in this repository since its latest release.
 
 **VS Code (GitHub Copilot):** create `.vscode/mcp.json` in your Ember app:
 
@@ -64,7 +66,7 @@ Open your Ember app and copy a prompt into your agent:
 Use ember-a11y to check this project's accessibility setup.
 ```
 
-This runs `audit_project_setup`, a read-only check of your lint and test configuration. Start here.
+Ask the agent to run `audit_project_setup`, a read-only check of your lint and test configuration. Start here.
 
 **Audit a template**
 
@@ -72,7 +74,7 @@ This runs `audit_project_setup`, a read-only check of your lint and test configu
 Audit app/components/user-menu.hbs for accessibility issues.
 ```
 
-This runs `audit_ember_template`.
+Ask the agent to run `audit_ember_template`.
 
 **Look up an ARIA pattern**
 
@@ -146,11 +148,11 @@ pnpm exec ember-a11y-lint --list-rules
 pnpm exec ember-a11y-lint app --fix                 # apply safe fixes, then report the rest
 ```
 
-Every finding has a `help` hint and, where one can be built from your code, a `fix` with `before` and `after` text. It's shown as `- before` / `+ after` in the CLI, as a diff in `audit_ember_template` and as a `fix` object in JSON.
+Findings can include a `help` hint and a `fix` with `before` and `after` text. Fixes are shown as `- before` / `+ after` in the CLI, as a diff in `audit_ember_template` and as a `fix` object in JSON. WCAG labels and available reference URLs are included in JSON and MCP results, not in the CLI's human-readable output; parse errors and other diagnostic findings may have neither.
 
-`--fix` applies only fixes that can't change meaning: typo'd roles and `aria-*` names ("Did you mean…"), lowercased token values, redundant or deprecated roles and attributes, and `tabindex` greater than 0. Anything that needs judgement (labels, alt text, restructuring, `aria-hidden`, autofocus) stays a suggestion. Commit or stash first so you can review the diff.
+`--fix` applies edits marked safe by the linter, including suggested role and `aria-*` spelling corrections, lowercased token values, some redundant or deprecated roles and attributes, and changing positive `tabindex` to `0`. These edits can affect behavior or meaning: for example, changing `tabindex` changes focus order, and a spelling suggestion may not match your intent. Changes requiring more judgement (labels, alt text, restructuring, `aria-hidden`, autofocus) remain suggestions. Commit or stash first and review the diff.
 
-Exit codes: `0` clean, `1` errors (or too many warnings with `--max-warnings`), `2` bad arguments or nothing to lint. A file that can't be parsed is reported as a `parse-error` finding. An unexpected linter failure on one file is reported as `internal-error`, and the other files are still linted.
+Exit codes: `0` no errors and within the warning limit, `1` errors (or too many warnings with `--max-warnings`), `2` bad arguments, no default source directory, or a fatal operation error. A file that can't be parsed is reported as a `parse-error` finding. During linting, an unexpected failure on one file is reported as `internal-error`, and the other files are still linted; an error during `--fix` can abort the command.
 
 To lint in CI, add a script such as `"lint:a11y": "ember-a11y-lint app"` to your app's package.json.
 
@@ -182,12 +184,12 @@ test('settings page shows focus', async function (assert) {
 });
 ```
 
-`a11yFocusAudit({ root, exclude, strict })` focuses each tabbable element under `root` (default `#ember-testing`) in tab order. For each one, it compares computed styles before and after focus, with transitions turned off. It looks at the element, its `::before` and `::after` (and `::file-selector-button` on file inputs), its labels, its next sibling, its `aria-activedescendant` target and up to three ancestors (`:focus-within`). It throws when:
+`a11yFocusAudit({ root, exclude, strict })` programmatically focuses its detected tabbable descendants under `root` (default `#ember-testing`, or `document.body` if absent) in an approximation of tab order; it does not simulate pressing Tab. For each one, it compares computed styles before and after focus, with transitions turned off. It looks at the element, its `::before` and `::after` (and `::file-selector-button` on file inputs), its labels, its next sibling, its `aria-activedescendant` target and up to three ancestors (`:focus-within`). It throws when:
 
-- nothing visible changes (2.4.7), for example when an outline is removed with no replacement
-- the focused element is completely covered, for example by a sticky header, or is outside the viewport (2.4.11)
+- no supported focus-related style change is detected (2.4.7), for example when an outline is removed with no replacement
+- none of the sampled points on the focused element is hit-testable, for example because of a sticky header or its position outside the viewport (an approximation of 2.4.11)
 
-Changes to only color, background color, weight, opacity, transform or filter are returned as `warnings`, because they need a 3:1 contrast check (1.4.11). Pseudo-element indicators without a strong non-pseudo indicator are also warnings: their painted visibility cannot be determined from computed styles, so check them visually after focus. When only pseudo-elements change, `focusIndicator` returns `visible: null` (inconclusive), and `assertFocusVisible` throws instead of claiming visibility. Possible coverage by an element with `pointer-events: none` is also a warning: check it visually, because hit-testing can't determine whether it is painted. Pass `strict: true` to make warnings fail. Elements that disappear while the audit runs, such as a menu that closes on `focusout`, are skipped as they would be with Tab. iframes are left out, so audit their content separately. Lower-level functions are `auditFocusVisible` (returns `results`, `skipped`, `failures` and `warnings`), `focusIndicator` and `tabbableElements`.
+Changes to only color, background color, weight, opacity, transform or filter are returned as `warnings`; verify the indicator visually, including its contrast where applicable (1.4.11). `::before` and `::after` indicators without a strong other indicator are also warnings: their painted visibility cannot be determined from computed styles, so check them after focus. When only those pseudo-elements change, `focusIndicator` returns `visible: null` (inconclusive), and `assertFocusVisible` throws instead of claiming visibility. Possible coverage by an element with `pointer-events: none` is also a warning: check it visually, because hit-testing can't determine whether it is painted. Pass `strict: true` to make warnings fail. Elements that disappear while the audit runs, such as a menu that closes on `focusout`, are skipped. iframes are left out, so audit their content separately. Lower-level functions are `auditFocusVisible` (returns `results`, `skipped`, `failures` and `warnings`), `focusIndicator` and `tabbableElements`.
 
 It can't measure contrast or size, as a screenshot comparison could, and it can't see indicators drawn on unrelated elements, so a person should still check a sample with the keyboard. Ember apps import it through ember-auto-import or Embroider, with `ember-a11y-mcp` installed as a devDependency ([step 4](#4-optional-add-it-to-your-app)).
 
@@ -206,29 +208,31 @@ It can't measure contrast or size, as a screenshot comparison could, and it can'
 | `get_aria_role` | ARIA 1.2 role: superclass, required context and owned elements, required, supported and prohibited attributes, name from |
 | `get_aria_attribute` | ARIA 1.2 attribute: value type, allowed values, default, roles that use it |
 | `get_html_element_rules` | ARIA in HTML rules for an element: implicit role, allowed roles and allowed `aria-*` |
+| `get_html_aam_mapping` | HTML-AAM element and attribute mappings to WAI-ARIA, computed roles and platform accessibility APIs, plus HTML accessible-name/description computations |
+| `get_html_element_info` | WHATWG HTML element definition, applicable global/element-specific content attributes, direct attribute validity checks, and focus/`tabindex` rules |
 | `list_apg_patterns` | All APG patterns and practices |
 | `get_apg_pattern` | APG pattern keyboard and ARIA tables, the native HTML alternative, Ember notes and HDS reference components |
 | `get_apg_example` | Keyboard and attribute tables for a specific APG example |
 | `get_ember_example` | HDS Ember code: usage snippets, accessibility docs (conformance, keyboard, WCAG), or implementation source |
 | `search_a11y_guidance` | Full-text search over all of the above |
-| `audit_ember_template` | Lint `.hbs`/`.gjs`/`.gts` source or files (results also returned as `structuredContent`). For paths, it also lists a11y lint todos hidden in those files |
-| `generate_ember_a11y_tests` | Scaffold a QUnit `.gjs` rendering test: `a11yAudit`, role and attribute asserts, one keyboard test per APG key. Required roles must be exposed, not hidden-only; visibility is an approximation |
+| `audit_ember_template` | Lint `.hbs`/`.gjs`/`.gts` source or up to 200 files per path request (results also returned as `structuredContent`). For paths, it also lists a11y lint todos in the audited files |
+| `generate_ember_a11y_tests` | Scaffold a QUnit `.gjs` rendering test: `a11yAudit`, role and attribute assertions, and keyboard test skeletons. Tab and unsupported keys are comments; keyboard behavior assertions are TODOs. Required roles must be exposed, not hidden-only; visibility is an approximation |
 
 The server also provides the resource `ember-a11y://guide` (Ember accessibility essentials) and two prompts: `check_a11y_setup` (start here) and `build_accessible_component`.
 
 ### Project setup audit
 
-`audit_project_setup` (or the `check_a11y_setup` prompt) is read-only. It checks that:
+`audit_project_setup` is read-only; the `check_a11y_setup` prompt asks the agent to run it. Its static, best-effort checks cover:
 
 - `ember-template-lint`, `ember-a11y-testing`, `@ember/test-helpers` and `eslint-plugin-ember` are devDependencies.
 - `.template-lintrc` extends `recommended` and doesn't turn off or downgrade any a11y rule. Commented-out rules are ignored. Rules in `overrides` are reported with their `files` scope: as info when every glob is under `tests/`, otherwise as a warning.
 - Templates have no inline a11y rule disables (`template-lint-disable`, `ember-a11y-disable`, with or without quoted rule names), and every `-disable` has a matching `-enable`. Otherwise it silently applies to the rest of the file, or of the enclosing element. Disables inside an opening tag are scoped to that element and don't need one.
 - No a11y violations are deferred as lint todos in `.lint-todo`, and a11y todos have due dates (todo decay isn't turned off).
 - The test helper calls `setupGlobalA11yHooks`, and tests don't disable axe rules in `rules: { … }` run options.
-- Each route in `app/router` is visited by an acceptance test that runs axe, including the routes of mounted Ember engines (`this.mount`, read from the engine's `addon/routes.js`). See [route coverage](#route-coverage) below.
+- Routes in `app/router` and discoverable mounted Ember engines (`this.mount`, read from `addon/routes.{js,ts}` or `src/routes.{js,ts}`), against acceptance tests that appear to run axe. See [route coverage](#route-coverage) below.
 - A package.json script runs `ember-template-lint` (and, optionally, `ember-a11y-lint`).
 
-Each check is pass, warn, fail or info, with a fix. Results are also returned as `structuredContent`. Lists longer than 25 entries end with "…and N more", and the check's `count` has the full number. Next steps use paths relative to the server root and the package's source directory (`app`, `src` for v2 addons, or `addon`). The `ember-a11y-lint` step uses the installed package's `bin/ember-a11y-lint.js`. HTML Validate checks are left out for now.
+Each check is pass, warn, fail or info; some include a suggested fix. Results are also returned as `structuredContent`. Some lists are capped at 25 entries and end with "…and N more". Suggested template paths are relative to the server root; package installation and lint commands should be run in the relevant package directory. HTML Validate checks are left out for now.
 
 **Monorepos and addons:**
 
@@ -242,7 +246,7 @@ A test counts when it calls `a11yAudit` (or the test helper calls `setupGlobalA1
 
 ### A11y lint todos
 
-ember-template-lint's [todos](https://github.com/ember-template-lint/ember-template-lint/blob/main/docs/todos.md) (`--update-todo`), and eslint's through `@lint-todo/eslint-formatter-todo`, hide existing violations from lint output until their warn/error dates. That's useful for rolling out rules, but an a11y todo is a known barrier that nobody sees. The server reads `.lint-todo` (never `.lint-todorc.js` as code) and reports todos for the template-lint a11y rules and their `ember/template-*` eslint equivalents in three places: a summary in `audit_project_setup`, the full list in `list_a11y_todos`, and per file in `audit_ember_template`.
+ember-template-lint's [todos](https://github.com/ember-template-lint/ember-template-lint/blob/main/docs/todos.md) (`--update-todo`), and eslint's through `@lint-todo/eslint-formatter-todo`, hide existing violations from lint output until their warn/error dates. That's useful for rolling out rules, but an a11y todo is a known barrier that may be missed. The server reads `.lint-todo` (never `.lint-todorc.js` as code) and reports recognized template-lint a11y rules and their `ember/template-*` eslint equivalents in three places: a summary in `audit_project_setup`, `list_a11y_todos`, and per file in `audit_ember_template`. Text output is capped; `list_a11y_todos` returns the full filtered list in `structuredContent`. Legacy directory-format todos are reported but not read.
 
 ### Related files
 
@@ -259,33 +263,35 @@ It reads files only and runs nothing. Pods and classic `app/templates/components
 
 ### Rules
 
-All rules come from the specs, and each finding links to the governing spec section and WCAG criterion. Rules skip anything they can't determine statically (dynamic values, component invocations, yields), so they don't guess.
+The rules draw on the specs and include WCAG labels and reference URLs where available. Analysis is static and uses heuristics: it can inspect some possible dynamic values and local component templates, but cannot resolve every runtime value, component or yield. Verify findings in the rendered application.
 
 | Rule | WCAG |
 |---|---|
 | `no-invalid-role`, `no-deprecated-role`, `no-invalid-aria-attribute`, `aria-attribute-value`, `no-deprecated-aria-attribute` | 4.1.2 |
 | `aria-role-attributes` (prohibited or unsupported for the role), `aria-required-attributes` | 4.1.2 |
 | `html-aria-allowed-role`, `html-aria-no-aria-attributes`, `html-aria-attribute-rules`, `native-aria-conflict` | 4.1.2 |
-| `no-aria-hidden-on-focusable`, `presentation-role-conflict` | 4.1.2, 1.3.1 |
+| `no-aria-hidden-on-focusable` | 4.1.2, 1.3.1 |
+| `presentation-role-conflict` | 4.1.2 |
 | `accessible-name` | 4.1.2, 1.1.1, 2.4.4, 3.3.2 |
 | `aria-required-context`, `aria-required-owned` | 1.3.1 |
 | `keyboard-accessible-click`, `no-nested-interactive` | 2.1.1, 4.1.2 |
+| `list-children` | 1.3.1 |
 | `no-positive-tabindex`, `no-noninteractive-tabindex`, `no-autofocus` | 2.4.3 |
 | `no-duplicate-id`, `aria-idref-exists`, `prefer-unique-id` | 1.3.1, 4.1.2 |
 | `prefer-native-element` (info) | 4.1.2 |
 | `destructive-action-confirmation` | 3.3.4, 3.3.6 |
 
-`destructive-action-confirmation` flags controls that permanently destroy data or state (delete, purge, revoke, "dismiss permanently", "don't show again", and HDS `@color="critical"`) when there is no step where the user confirms the action. It reads the component's JavaScript (the `.gjs`/`.gts` class or a co-located `.js`/`.ts` for `.hbs`; for a route template, its controller) and accepts any of these:
+`destructive-action-confirmation` heuristically flags controls that may permanently destroy data or state (delete, purge, revoke, "dismiss permanently", "don't show again", and HDS `@color="critical"`) when it cannot identify a confirmation step. It examines the `.gjs`/`.gts` source or a co-located `.js`/`.ts` for `.hbs`; for a route template it also looks for a controller. It recognizes patterns including:
 
 - **Modal confirmation:** the control is inside a `<dialog>`, a `role="dialog"`/`"alertdialog"` element or a `*Modal`/`*Dialog` component (e.g. `<HdsModal>`), or its handler opens one (`showModal()`, `this.showDeleteModal = true`).
-- **Inline confirmation:** the control is rendered by `{{#if this.isConfirming}}…`, or its handler sets state that the template branches on.
+- **Inline confirmation:** the control is rendered by `{{#if this.isConfirming}}…`, or its handler arms state used by a branch containing a dialog or another actionable control.
 - **Native confirm:** `window.confirm()` in the handler.
 - **Confirm-named handler:** for example `confirmDelete`, `askToRemove`, `requestDeletion` or `openDeleteModal`.
 - **Undo:** the handler offers undo or restore, so the action isn't permanent.
 
-Links (`<a href>`, `<LinkTo>`) to a confirmation page are never flagged. Handlers passed in by the caller (`@onDelete`), handlers yielded by an enclosing component (`CF.delete`) and row removal inside a form that hasn't been submitted are reported as `info`.
+Links (`<a href>`, `<LinkTo>`) are excluded without checking their destination. Delegated handlers (`@onDelete`), handlers yielded by an enclosing component (`CF.delete`) and row removal while editing a form can be reported as `info`. The rule cannot prove an action is destructive, reversible or confirmed; review its findings and omissions.
 
-`aria-description` is always allowed, on any element. Other ARIA 1.3 roles and attributes (e.g. `role="mark"`, `aria-braillelabel`) are reported as warnings rather than errors.
+The linter treats `aria-description` as allowed on any element as a project policy; this is not a statement of conformance to ARIA 1.2. Other recognized ARIA 1.3 draft roles and attributes (e.g. `role="mark"`, `aria-braillelabel`) are generally reported as warnings rather than errors; a draft role followed by a fallback is reported as info.
 
 ## Limitations
 

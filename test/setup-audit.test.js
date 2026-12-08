@@ -422,8 +422,8 @@ describe('auditProjectSetup', () => {
       'apps/other/tests/test-helper.js': '',
     });
     const r = auditProjectSetup({ root, path: 'packages/ui' });
-    expect(r.text).not.toMatch(/add --save-dev ember-a11y-mcp|ember-a11y-lint app|app\/components/);
-    expect(r.text).toMatch(/not published to npm yet/);
+    expect(r.text).not.toMatch(/ember-a11y-lint app|app\/components/);
+    expect(r.text).toContain('npm install --save-dev ember-a11y-mcp');
     expect(r.text).toMatch(/"lint:a11y": "ember-a11y-lint src"/);
     expect(r.text).toMatch(/Then run `audit_ember_template` on packages\/ui\/src\./);
     // Tests live in the workspace app that depends on the addon.
