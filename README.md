@@ -212,7 +212,7 @@ It can't measure contrast or size, as a screenshot comparison could, and it can'
 | `get_ember_example` | HDS Ember code: usage snippets, accessibility docs (conformance, keyboard, WCAG), or implementation source |
 | `search_a11y_guidance` | Full-text search over all of the above |
 | `audit_ember_template` | Lint `.hbs`/`.gjs`/`.gts` source or files (results also returned as `structuredContent`). For paths, it also lists a11y lint todos hidden in those files |
-| `generate_ember_a11y_tests` | Scaffold a QUnit `.gjs` rendering test: `a11yAudit`, role and attribute asserts, one keyboard test per APG key |
+| `generate_ember_a11y_tests` | Scaffold a QUnit `.gjs` rendering test: `a11yAudit`, role and attribute asserts, one keyboard test per APG key. Required roles must be exposed, not hidden-only; visibility is an approximation |
 
 The server also provides the resource `ember-a11y://guide` (Ember accessibility essentials) and two prompts: `check_a11y_setup` (start here) and `build_accessible_component`.
 

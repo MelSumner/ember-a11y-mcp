@@ -50,7 +50,8 @@ window.__ours = (el) => {
   const states = {};
   for (const a of ${JSON.stringify(['aria-valuenow', ...Object.values(AX_STATE)])}) states[a] = stateOf(el, a);
   return { roles, names: Object.fromEntries(roles.map((r) => [r, accessibleName(el, r)])), states };
-};`;
+};
+window.__byRole = byRole;`;
 
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -155,6 +156,27 @@ describe.skipIf(skip)('Chrome accessibility tree as an oracle', () => {
   afterAll(async () => browser?.close());
 
   describe('generated-test helpers agree with Chrome', () => {
+    test('required role checks exclude hidden widgets while retaining exposed roles', async () => {
+      const { page } = await open(`
+        <div id="hidden" hidden><div role="tablist"><button role="tab" aria-selected="true">Hidden</button></div><div role="tabpanel" aria-label="Hidden"></div></div>
+        <div id="active"><div role="tablist"><button role="tab" aria-selected="true">Visible</button></div><div role="tabpanel" aria-label="Visible"></div><div role="tabpanel" aria-label="Inactive" hidden></div></div>
+        <div aria-hidden="true"><button role="tab">Aria hidden</button></div>
+        <div style="display:none"><button role="tab">Display hidden</button></div>
+        <div style="content-visibility:hidden"><button role="tab">Content hidden</button></div>
+        <div style="visibility:hidden"><button role="tab">Visibility hidden</button><button role="tab" style="visibility:visible">Visible override</button></div>
+        <div inert><button role="tab">Inert</button></div>`);
+      try {
+        const result = await page.evaluate(() => ({
+          hidden: ['tablist', 'tab', 'tabpanel'].map((role) => window.__byRole(document.querySelector('#hidden'), role).length),
+          active: ['tablist', 'tab', 'tabpanel'].map((role) => window.__byRole(document.querySelector('#active'), role).length),
+          tabs: window.__byRole(document.querySelector('main'), 'tab').map((el) => el.textContent),
+        }));
+        expect(result).toEqual({ hidden: [0, 0, 0], active: [1, 1, 1], tabs: ['Visible', 'Visible override'] });
+      } finally {
+        await page.close();
+      }
+    });
+
     test.each(inline.map((c) => [c.id, c]))('%s', async (_, c) => {
       const p = await open(unwrap(c.invocation));
       try {
