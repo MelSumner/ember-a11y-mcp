@@ -78,9 +78,61 @@ describe.skipIf(skip)('focus visibility helper (Chrome)', () => {
     expect(strict).toContain('1 problem(s)');
   });
 
+  test.each([
+    ['display', 'display: none'],
+    ['visibility', 'visibility: hidden'],
+    ['opacity', 'opacity: 0'],
+    ['empty without paint', ''],
+  ])('does not count a non-rendered pseudo-element (%s)', async (_, hidden) => {
+    const page = await open('<button>Save</button>', `button { outline: none; } button::before { content: ''; ${hidden} } button:focus::before { color: red; }`);
+    try {
+      expect(await check(page, 'button')).toMatchObject({ visible: false, on: [] });
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('treats a pseudo-element color-only change as weak', async () => {
+    const page = await open('<button>Save</button>', "button { outline: none; } button::before { content: 'Focus'; color: black; } button:focus::before { color: red; }");
+    try {
+      expect(await check(page, 'button')).toMatchObject({ visible: true, weak: true });
+    } finally {
+      await page.close();
+    }
+  });
+
   test('reports a focused element hidden under a fixed header (2.4.11)', async () => {
     const page = await open('<header>Site</header><button>Under</button>', 'header { position: fixed; top: 0; left: 0; right: 0; height: 80px; background: #fff; } main { padding-top: 10px; }');
     expect((await check(page, 'button')).obscured).toBe('covered by <header> "Site"');
+  });
+
+  test.each([
+    ['stylesheet', '', '.cover { pointer-events: none; }'],
+    ['important stylesheet', '', '#cover { pointer-events: none !important; }'],
+    ['important inline style', 'style="pointer-events: none !important"', ''],
+  ])('warns when a pointer-events-none overlay may cover the focused control (%s)', async (_, inline, rule) => {
+    const page = await open(`<button>Save</button><div id="cover" class="cover" ${inline}></div>`, `.cover { position: fixed; inset: 0; background: white; z-index: 999; } ${rule}`);
+    try {
+      const originalStyle = await page.getAttribute('#cover', 'style');
+      const result = await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }));
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toMatch(/may be covered by <div#cover\.cover>.*check visually.*pointer-events: none/);
+      const strict = await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body, strict: true }).then(() => null, (e) => e.message));
+      expect(strict).toContain('may be covered');
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector('.cover')).pointerEvents)).toBe('none');
+      expect(await page.getAttribute('#cover', 'style')).toBe(originalStyle);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('does not warn for a pointer-events-none element behind the control', async () => {
+    const page = await open('<div class="behind"></div><button>Save</button>', '.behind { position: fixed; inset: 0; pointer-events: none; z-index: -1; }');
+    try {
+      expect((await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }))).warnings).toEqual([]);
+    } finally {
+      await page.close();
+    }
   });
 
   test('uses :focus-visible styles even after a mouse click', async () => {
@@ -103,6 +155,22 @@ describe.skipIf(skip)('focus visibility helper (Chrome)', () => {
       <details><summary id="sum">S</summary></details>
       <iframe id="frame" srcdoc="<button>in frame</button>"></iframe>`);
     expect(await page.evaluate(() => window.F.tabbableElements(document.body).map((e) => e.id))).toEqual(['t1', 't2', 't0', 'r2', 'sum']);
+  });
+
+  test('excludes controls disabled by a fieldset but keeps its first legend interactive', async () => {
+    const page = await open(`
+      <fieldset disabled>
+        <legend><button id="legend">Legend</button></legend>
+        <button id="disabled">Disabled</button>
+        <input id="disabled-radio" type="radio" name="choice">
+      </fieldset>
+      <input id="enabled-radio" type="radio" name="choice" aria-label="Choice">`);
+    try {
+      expect(await page.evaluate(() => window.F.tabbableElements(document.body).map((e) => e.id))).toEqual(['legend', 'enabled-radio']);
+      expect((await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }))).warnings).toEqual([]);
+    } finally {
+      await page.close();
+    }
   });
 
   test('skips elements hidden by focusing an earlier one, as Tab would', async () => {

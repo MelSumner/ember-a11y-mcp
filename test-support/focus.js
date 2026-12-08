@@ -47,8 +47,16 @@ function visibleChange(prop, snap) {
     const side = prop.split('-')[1];
     return snap[`border-${side}-style`] !== 'none' && parseFloat(snap[`border-${side}-width`]) > 0 && !transparent(snap[`border-${side}-color`]);
   }
-  if (prop === 'text-decoration-line') return snap[prop] !== 'none';
+  if (prop.startsWith('text-decoration')) return snap['text-decoration-line'] !== 'none';
   return true;
+}
+
+function renderedPseudo(snap) {
+  if (['none', 'normal'].includes(snap.content) || snap.display === 'none' || ['hidden', 'collapse'].includes(snap.visibility) || Number(snap.opacity) === 0) return false;
+  if (snap.content !== '""' && snap.content !== "''") return true;
+  return visibleChange('outline-style', snap) || visibleChange('box-shadow', snap) ||
+    ['top', 'right', 'bottom', 'left'].some((side) => visibleChange(`border-${side}-style`, snap)) ||
+    !transparent(snap['background-color']) || snap['background-image'] !== 'none';
 }
 
 function describe(el) {
@@ -73,11 +81,11 @@ function defaultRoot() {
 /** Tabbable elements under `root`, in sequential focus order (positive tabindex first). */
 export function tabbableElements(root = defaultRoot()) {
   const els = [...root.querySelectorAll(TABBABLE)].filter((el) => {
-    if (el.tabIndex < 0 || el.disabled || !isVisible(el)) return false;
+    if (el.tabIndex < 0 || el.matches(':disabled') || !isVisible(el)) return false;
     if (el.matches('summary') && el.parentElement?.tagName !== 'DETAILS') return false;
     // Only the checked radio of a named group (or the first, if none is checked) is in the tab order.
     if (el.type === 'radio' && el.name) {
-      const group = [...(el.form ?? root).querySelectorAll(`input[type="radio" i][name="${CSS.escape(el.name)}"]`)].filter((r) => !r.disabled);
+      const group = [...(el.form ?? root).querySelectorAll(`input[type="radio" i][name="${CSS.escape(el.name)}"]`)].filter((r) => !r.matches(':disabled'));
       return el === (group.find((r) => r.checked) ?? group[0]);
     }
     return true;
@@ -111,19 +119,49 @@ const tiny = (el) => {
   return r.width < 2 || r.height < 2;
 };
 
+function samplePoints(el) {
+  const r = el.getBoundingClientRect();
+  return [[(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]];
+}
+
 /** null if any part of `el` is on top at its center or corners, otherwise why it isn't. */
 function obscured(el) {
-  const r = el.getBoundingClientRect();
-  const points = [[(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]];
-  const hits = points.map(([x, y]) => document.elementFromPoint(x, y));
+  const hits = samplePoints(el).map(([x, y]) => document.elementFromPoint(x, y));
   if (hits.some((h) => h && (h === el || el.contains(h) || h.contains(el)))) return null;
   const by = hits.find(Boolean);
   return by ? `covered by ${describe(by)}` : 'outside the viewport';
 }
 
+function possibleObscurer(el) {
+  const points = samplePoints(el);
+  const overridden = [];
+  for (const candidate of document.querySelectorAll('*')) {
+    if (candidate === el || el.contains(candidate) || candidate.contains(el) || getComputedStyle(candidate).pointerEvents !== 'none') continue;
+    const r = candidate.getBoundingClientRect();
+    if (!points.some(([x, y]) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) continue;
+    overridden.push({ candidate, style: candidate.getAttribute('style') });
+  }
+  for (const entry of overridden) entry.candidate.setAttribute('style', `${entry.style ?? ''};pointer-events:auto!important`);
+  const style = document.createElement('style');
+  style.textContent = '*,*::before,*::after{pointer-events:auto!important}';
+  document.head.append(style);
+  let hits;
+  try {
+    hits = points.map(([x, y]) => document.elementFromPoint(x, y));
+  } finally {
+    style.remove();
+    for (const entry of overridden) {
+      if (entry.style === null) entry.candidate.removeAttribute('style');
+      else entry.candidate.setAttribute('style', entry.style);
+    }
+  }
+  const candidate = hits.find((h) => h && h !== el && !el.contains(h) && !h.contains(el) && getComputedStyle(h).pointerEvents === 'none');
+  return candidate ? `may be covered by ${describe(candidate)}; check visually (pointer-events: none)` : null;
+}
+
 /**
  * Focus `element` and report how the page's appearance changes.
- * @returns {Promise<{element, description, focused, focusVisible, visible, weak, changes, obscured}>}
+ * @returns {Promise<{element, description, focused, focusVisible, visible, weak, changes, obscured, obscurationWarning}>}
  */
 export async function focusIndicator(element) {
   const style = document.createElement('style');
@@ -147,16 +185,17 @@ export async function focusIndicator(element) {
         const a = before[i][part];
         const b = after[i][part];
         const pseudo = part !== 'self';
-        if ((part === 'before' || part === 'after') && a.content === 'none' && b.content === 'none') continue;
+        if ((part === 'before' || part === 'after') && !renderedPseudo(b)) continue;
         for (const prop of Object.keys(b)) {
-          if (a[prop] === b[prop] || (!pseudo && !visibleChange(prop, b))) continue;
+          if (a[prop] === b[prop] || !visibleChange(prop, b)) continue;
           changes.push({ on: pseudo ? `${on}::${part}` : on, property: prop, before: a[prop], after: b[prop] });
         }
       }
     });
-    const strong = changes.some((c) => c.on.includes('::') || STRONG.includes(family(c.property)));
+    const strong = changes.some((c) => STRONG.includes(family(c.property)) || (c.on.includes('::') && c.property === 'content' && c.after !== '""' && c.after !== "''"));
     // A visually hidden control (e.g. a custom checkbox) shows focus on its label or sibling instead.
     const target = tiny(element) ? list.find((w) => w.on !== 'element' && !w.on.startsWith('ancestor') && changes.some((c) => c.on.startsWith(w.on)))?.el : element;
+    const coverage = focused && target ? obscured(target) : null;
     return {
       element,
       description: describe(element),
@@ -165,7 +204,8 @@ export async function focusIndicator(element) {
       visible: focused && changes.length > 0,
       weak: changes.length > 0 && !strong,
       changes,
-      obscured: focused && target ? obscured(target) : null,
+      obscured: coverage,
+      obscurationWarning: focused && target && !coverage ? possibleObscurer(target) : null,
     };
   } finally {
     style.remove();
@@ -194,7 +234,7 @@ export async function auditFocusVisible({ root = defaultRoot(), exclude } = {}) 
     results,
     skipped,
     failures: results.filter((r) => !r.visible || r.obscured),
-    warnings: results.filter((r) => r.visible && !r.obscured && r.weak),
+    warnings: results.filter((r) => r.visible && !r.obscured && (r.weak || r.obscurationWarning)),
   };
 }
 
@@ -202,12 +242,15 @@ function problem(r) {
   if (!r.focused) return 'did not receive focus';
   if (!r.visible) return 'no visible focus indicator (2.4.7 Focus Visible)';
   if (r.obscured) return `focused element is hidden, ${r.obscured} (2.4.11 Focus Not Obscured)`;
-  return `only ${[...new Set(r.changes.map((c) => c.property))].join(', ')} change on focus; check the change has 3:1 contrast (1.4.11)`;
+  const warnings = [];
+  if (r.weak) warnings.push(`only ${[...new Set(r.changes.map((c) => c.property))].join(', ')} change on focus; check the change has 3:1 contrast (1.4.11)`);
+  if (r.obscurationWarning) warnings.push(r.obscurationWarning);
+  return warnings.join('; ');
 }
 
 /**
  * Throw if any tabbable element under `root` has no visible focus indicator or is fully hidden when focused.
- * `strict: true` also fails color-only indicators. Resolves to `{ warnings }` (color-only indicators to review).
+ * `strict: true` also fails warnings. Resolves to `{ warnings }` (indicators or possible obscuration to review).
  */
 export async function a11yFocusAudit({ root, exclude, strict = false } = {}) {
   const { failures, warnings } = await auditFocusVisible({ root, exclude });
@@ -221,6 +264,6 @@ export async function assertFocusVisible(target, { strict = false } = {}) {
   const el = typeof target === 'string' ? (defaultRoot().querySelector(target) ?? document.querySelector(target)) : target;
   if (!el) throw new Error(`assertFocusVisible: no element matches ${target}`);
   const r = await focusIndicator(el);
-  if (!r.visible || r.obscured || (strict && r.weak)) throw new Error(`${r.description}: ${problem(r)}`);
+  if (!r.visible || r.obscured || (strict && (r.weak || r.obscurationWarning))) throw new Error(`${r.description}: ${problem(r)}`);
   return r;
 }

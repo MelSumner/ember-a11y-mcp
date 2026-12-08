@@ -187,7 +187,7 @@ test('settings page shows focus', async function (assert) {
 - nothing visible changes (2.4.7), for example when an outline is removed with no replacement
 - the focused element is completely covered, for example by a sticky header, or is outside the viewport (2.4.11)
 
-Changes to only color, background color, weight, opacity, transform or filter are returned as `warnings`, because they need a 3:1 contrast check (1.4.11). Pass `strict: true` to make them fail. Elements that disappear while the audit runs, such as a menu that closes on `focusout`, are skipped as they would be with Tab. iframes are left out, so audit their content separately. Lower-level functions are `auditFocusVisible` (returns `results`, `skipped`, `failures` and `warnings`), `focusIndicator` and `tabbableElements`.
+Changes to only color, background color, weight, opacity, transform or filter are returned as `warnings`, because they need a 3:1 contrast check (1.4.11). Possible coverage by an element with `pointer-events: none` is also a warning: check it visually, because hit-testing can't determine whether it is painted. Pass `strict: true` to make warnings fail. Elements that disappear while the audit runs, such as a menu that closes on `focusout`, are skipped as they would be with Tab. iframes are left out, so audit their content separately. Lower-level functions are `auditFocusVisible` (returns `results`, `skipped`, `failures` and `warnings`), `focusIndicator` and `tabbableElements`.
 
 It can't measure contrast or size, as a screenshot comparison could, and it can't see indicators drawn on unrelated elements, so a person should still check a sample with the keyboard. Ember apps import it through ember-auto-import or Embroider, with `ember-a11y-mcp` installed as a devDependency ([step 4](#4-optional-add-it-to-your-app)).
 
@@ -212,7 +212,7 @@ It can't measure contrast or size, as a screenshot comparison could, and it can'
 | `get_ember_example` | HDS Ember code: usage snippets, accessibility docs (conformance, keyboard, WCAG), or implementation source |
 | `search_a11y_guidance` | Full-text search over all of the above |
 | `audit_ember_template` | Lint `.hbs`/`.gjs`/`.gts` source or files (results also returned as `structuredContent`). For paths, it also lists a11y lint todos hidden in those files |
-| `generate_ember_a11y_tests` | Scaffold a QUnit `.gjs` rendering test: `a11yAudit`, role and attribute asserts, one keyboard test per APG key |
+| `generate_ember_a11y_tests` | Scaffold a QUnit `.gjs` rendering test: `a11yAudit`, role and attribute asserts, one keyboard test per APG key. Required roles must be exposed, not hidden-only; visibility is an approximation |
 
 The server also provides the resource `ember-a11y://guide` (Ember accessibility essentials) and two prompts: `check_a11y_setup` (start here) and `build_accessible_component`.
 
@@ -238,7 +238,7 @@ Each check is pass, warn, fail or info, with a fix. Results are also returned as
 
 #### Route coverage
 
-A test counts when it calls `a11yAudit` (or the test helper calls `setupGlobalA11yHooks`) and passes a URL literal to `visit` or a `visitXxx` helper such as `visitWithRedirect`, directly or through a variable initialised with one. Page objects count too: URLs in `visitable('/x/:id')`, or in `visit` calls inside the page object, are covered when such a test imports that page object (whether or not it calls its `visit`). Routes are parsed statically, so treat the result as a guide.
+A test counts when it calls `a11yAudit` (or the test helper calls `setupGlobalA11yHooks`) and passes a URL literal to `visit` or a `visitXxx` helper such as `visitWithRedirect`, directly or through a variable initialised with one. Page objects count too: URLs in `visitable('/x/:id')`, or in `visit` calls inside the page object, are covered when such a test imports that page object (whether or not it calls its `visit`). Commented-out test and helper calls and page-object imports are ignored. Routes are parsed statically, so treat the result as a guide.
 
 ### A11y lint todos
 
