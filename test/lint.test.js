@@ -229,6 +229,14 @@ describe('engine', () => {
     expect(hits(nested, 'accessible-name')).toHaveLength(1);
   });
 
+  test.each([
+    ['.hbs', '<div tabindex="1" {{! ember-a11y-disable no-positive-tabindex }}><span tabindex="2">child</span></div><button tabindex="3">after</button>', ['2', '3']],
+    ['.hbs', '<div tabindex="1" {{! ember-a11y-disable-tree no-positive-tabindex }}><span tabindex="2">child</span></div><button tabindex="3">after</button>', ['3']],
+    ['.gts', 'const T = <template><div tabindex="1" {{! ember-a11y-disable-tree no-positive-tabindex }}><span tabindex="2">child</span></div><button tabindex="3">after</button></template>;', ['3']],
+  ])('opening-tag disables are scoped to the element in %s', (ext, src, values) => {
+    expect(lint(src, `test${ext}`).filter((f) => f.ruleId === 'no-positive-tabindex').map((f) => f.snippet.match(/tabindex="(\d)"/)?.[1])).toEqual(values);
+  });
+
   test('parse errors are reported, not thrown', () => {
     const out = lint('<div><span></div>');
     expect(out[0].ruleId).toBe('parse-error');
