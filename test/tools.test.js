@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -10,6 +10,7 @@ import {
   getEmberExample, getWcagCriterion, listWcagCriteria, getWcagTechnique,
 } from '../lib/tools.js';
 import { apg, htmlStandard } from '../lib/data/index.js';
+import { lintFiles } from '../lib/lint/index.js';
 
 describe('spec lookups', () => {
   test('role, attribute and element lookups', () => {
@@ -126,6 +127,47 @@ describe('auditEmberTemplate', () => {
       expect(r.findings.map((f) => f.file)).toContain('a.hbs');
       expect(() => auditEmberTemplate({ path: '../' })).toThrow(/inside/);
       expect(() => auditEmberTemplate({})).toThrow(/source.*path/);
+    } finally {
+      if (prev === undefined) delete process.env.EMBER_A11Y_ROOT;
+      else process.env.EMBER_A11Y_ROOT = prev;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('confines companion scripts and inline filenames to the audit root', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ea11y-companion-'));
+    const root = join(dir, 'root');
+    const outside = join(dir, 'outside');
+    const prev = process.env.EMBER_A11Y_ROOT;
+    const template = '<button type="button" {{on "click" this.deleteItem}}>Delete</button>';
+    const handler = "deleteItem() { if (window.confirm('Sure?')) this.item.destroyRecord(); }";
+    try {
+      mkdirSync(root);
+      mkdirSync(outside);
+      process.env.EMBER_A11Y_ROOT = root;
+      writeFileSync(join(root, 'panel.hbs'), template);
+      writeFileSync(join(root, 'panel.js'), handler);
+      writeFileSync(join(outside, 'panel.js'), handler);
+      const hasWarning = (r) => r.findings.some((f) => f.ruleId === 'destructive-action-confirmation');
+      expect(hasWarning(auditEmberTemplate({ source: template, filename: 'panel.hbs' }))).toBe(false);
+      expect(hasWarning(auditEmberTemplate({ source: template, filename: 'new-panel.hbs' }))).toBe(true);
+      expect(hasWarning(auditEmberTemplate({ source: template }))).toBe(true);
+      expect(hasWarning(auditEmberTemplate({ path: 'panel.hbs' }))).toBe(false);
+      expect(() => auditEmberTemplate({ source: template, filename: join(outside, 'panel.hbs') })).toThrow(/inside/);
+      expect(() => auditEmberTemplate({ source: template, filename: '../outside/panel.hbs' })).toThrow(/inside/);
+      symlinkSync(outside, join(root, 'escape'));
+      expect(() => auditEmberTemplate({ source: template, filename: 'escape/panel.hbs' })).toThrow(/inside/);
+      rmSync(join(root, 'panel.js'));
+      symlinkSync(join(outside, 'panel.js'), join(root, 'panel.js'));
+      expect(() => auditEmberTemplate({ path: 'panel.hbs' })).toThrow(/Companion script must be inside/);
+      expect(() => auditEmberTemplate({ source: template, filename: 'panel.hbs' })).toThrow(/Companion script must be inside/);
+      mkdirSync(join(root, 'app', 'templates'), { recursive: true });
+      mkdirSync(join(root, 'app', 'controllers'), { recursive: true });
+      writeFileSync(join(root, 'app', 'templates', 'panel.hbs'), template);
+      symlinkSync(join(outside, 'panel.js'), join(root, 'app', 'controllers', 'panel.js'));
+      expect(() => auditEmberTemplate({ path: 'app/templates/panel.hbs' })).toThrow(/Companion script must be inside/);
+      writeFileSync(join(outside, 'panel.hbs'), template);
+      expect(lintFiles([join(outside, 'panel.hbs')], { root })[0].findings.some((f) => f.ruleId === 'destructive-action-confirmation')).toBe(false);
     } finally {
       if (prev === undefined) delete process.env.EMBER_A11Y_ROOT;
       else process.env.EMBER_A11Y_ROOT = prev;

@@ -20,7 +20,7 @@ Runtime lookups run locally and offline. The guidance is pre-extracted from WCAG
 
 ### 2. Connect it to your agent
 
-The MCP runs through `npx`; no repository clone or project dependency is required. Set `EMBER_A11Y_ROOT` to the Ember app (or monorepo) it may read. It can't read files outside that directory. If omitted, the server uses its working directory.
+The MCP runs through `npx`; no repository clone or project dependency is required. Set `EMBER_A11Y_ROOT` to the Ember app (or monorepo) it may read. It can't read files outside that directory. Inline template filenames are resolved relative to this root, and companion scripts must also resolve inside it. If omitted, the server uses its working directory.
 
 **VS Code (GitHub Copilot):** create `.vscode/mcp.json` in your Ember app:
 
@@ -238,7 +238,7 @@ Each check is pass, warn, fail or info, with a fix. Results are also returned as
 
 #### Route coverage
 
-A test counts when it calls `a11yAudit` (or the test helper calls `setupGlobalA11yHooks`) and passes a URL literal to `visit` or a `visitXxx` helper such as `visitWithRedirect`, directly or through a variable initialised with one. Page objects count too: URLs in `visitable('/x/:id')`, or in `visit` calls inside the page object, are covered when such a test imports that page object (whether or not it calls its `visit`). Commented-out test and helper calls and page-object imports are ignored. Routes are parsed statically, so treat the result as a guide.
+A test counts when it calls `a11yAudit` (or the test helper calls `setupGlobalA11yHooks`) and passes a URL literal to `visit` or a `visitXxx` helper such as `visitWithRedirect`, directly or through a variable initialised with one. Page objects count too: URLs in `visitable('/x/:id')`, or in `visit` calls inside the page object, are covered when such a test imports that page object (whether or not it calls its `visit`). Calls and imports in comments or string text are ignored. If a relevant test, helper, or page object cannot be parsed, the audit warns that coverage is incomplete. This is static analysis, not proof that the calls execute, so treat the result as a guide.
 
 ### A11y lint todos
 

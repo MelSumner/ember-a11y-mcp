@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.29.11
+        version: 7.29.11
       '@glimmer/syntax':
         specifier: ^0.97.0
         version: 0.97.0
