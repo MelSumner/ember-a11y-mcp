@@ -81,11 +81,11 @@ function defaultRoot() {
 /** Tabbable elements under `root`, in sequential focus order (positive tabindex first). */
 export function tabbableElements(root = defaultRoot()) {
   const els = [...root.querySelectorAll(TABBABLE)].filter((el) => {
-    if (el.tabIndex < 0 || el.disabled || !isVisible(el)) return false;
+    if (el.tabIndex < 0 || el.matches(':disabled') || !isVisible(el)) return false;
     if (el.matches('summary') && el.parentElement?.tagName !== 'DETAILS') return false;
     // Only the checked radio of a named group (or the first, if none is checked) is in the tab order.
     if (el.type === 'radio' && el.name) {
-      const group = [...(el.form ?? root).querySelectorAll(`input[type="radio" i][name="${CSS.escape(el.name)}"]`)].filter((r) => !r.disabled);
+      const group = [...(el.form ?? root).querySelectorAll(`input[type="radio" i][name="${CSS.escape(el.name)}"]`)].filter((r) => !r.matches(':disabled'));
       return el === (group.find((r) => r.checked) ?? group[0]);
     }
     return true;

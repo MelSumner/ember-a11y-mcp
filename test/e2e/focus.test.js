@@ -157,6 +157,22 @@ describe.skipIf(skip)('focus visibility helper (Chrome)', () => {
     expect(await page.evaluate(() => window.F.tabbableElements(document.body).map((e) => e.id))).toEqual(['t1', 't2', 't0', 'r2', 'sum']);
   });
 
+  test('excludes controls disabled by a fieldset but keeps its first legend interactive', async () => {
+    const page = await open(`
+      <fieldset disabled>
+        <legend><button id="legend">Legend</button></legend>
+        <button id="disabled">Disabled</button>
+        <input id="disabled-radio" type="radio" name="choice">
+      </fieldset>
+      <input id="enabled-radio" type="radio" name="choice" aria-label="Choice">`);
+    try {
+      expect(await page.evaluate(() => window.F.tabbableElements(document.body).map((e) => e.id))).toEqual(['legend', 'enabled-radio']);
+      expect((await page.evaluate(() => window.F.a11yFocusAudit({ root: document.body }))).warnings).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
   test('skips elements hidden by focusing an earlier one, as Tab would', async () => {
     const page = await open(
       '<div id="menu"><a href="#" id="one">One</a><a href="#" id="two">Two</a></div>',
