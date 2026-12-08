@@ -56,12 +56,65 @@ The MCP runs through `npx`; no repository clone or project dependency is require
 
 ### 3. Try it
 
-Open your Ember app and ask your agent, for example:
+Open your Ember app and copy a prompt into your agent:
 
-1. "Use ember-a11y to check this project's accessibility setup." This runs `audit_project_setup`, a read-only check of your lint and test configuration. Start here.
-2. "Audit `app/components/user-menu.hbs` for accessibility issues." This runs `audit_ember_template`.
-3. "Which ARIA pattern should a tabs component follow, and what keyboard support does it need?"
-4. "Generate an accessibility test for my disclosure component."
+**Check the project setup**
+
+```text
+Use ember-a11y to check this project's accessibility setup.
+```
+
+This runs `audit_project_setup`, a read-only check of your lint and test configuration. Start here.
+
+**Audit a template**
+
+```text
+Audit app/components/user-menu.hbs for accessibility issues.
+```
+
+This runs `audit_ember_template`.
+
+**Look up an ARIA pattern**
+
+```text
+Which ARIA pattern should a tabs component follow, and what keyboard support does it need?
+```
+
+**Generate an accessibility test**
+
+```text
+Generate an accessibility test for my disclosure component.
+```
+
+#### Copy an MCP prompt
+
+The server also provides these prompts directly in MCP clients that support prompt selection. Copy one of these full prompts when a client needs the prompt text instead:
+
+**Check the accessibility setup**
+
+```text
+Check this Ember project's accessibility tooling setup.
+
+1. Call audit_project_setup with the project path. If it reports that the directory isn't an Ember package and lists candidates, ask me which one to use and run it again.
+2. Summarize the failing checks first, then the warnings, as a short prioritized fix list using the fixes the tool returns.
+3. Don't install packages or edit files until I confirm. When I do, make one change at a time and re-run audit_project_setup to verify it.
+4. Once the setup passes, suggest running audit_ember_template on app/components and app/templates.
+```
+
+**Build an accessible Ember component**
+
+```text
+Build an accessible Ember (Glimmer, .gjs) component implementing the APG "tabs" pattern.
+Requirements: Describe what the component needs to do.
+
+Process:
+1. Call get_apg_pattern("tabs"). If a native HTML element satisfies the requirements, use it and stop adding ARIA.
+2. Call get_ember_example({ pattern: "tabs", kind: "accessibility" }) and, if useful, kind "implementation" to study a production Ember implementation (HashiCorp Helios). If the app already uses that design system, prefer its component.
+3. Implement with tracked state, {{on}} modifiers, {{unique-id}} for ids, ...attributes on the primary interactive element, and keyboard handling exactly per the APG keyboard table.
+4. Call audit_ember_template with the component source and fix every error and warning.
+5. Call generate_ember_a11y_tests("tabs") and complete the TODOs.
+6. For each WCAG 2.2 A/AA criterion the component touches (at least 1.3.1, 1.4.11, 2.1.1, 2.4.3, 2.4.7, 4.1.2), call get_wcag_criterion and list what still needs manual verification (screen reader announcements, focus visibility, contrast, zoom/reflow).
+```
 
 To confirm it's connected, check that the agent's reply comes from an `ember-a11y` tool call. Many clients can also invoke the `check_a11y_setup` prompt directly.
 
