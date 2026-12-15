@@ -109,6 +109,29 @@ describe('HDS Ember examples', () => {
 });
 
 describe('auditEmberTemplate', () => {
+  test('reports empty scopes and supports complete, ordered pagination', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ea11y-pages-'));
+    const prev = process.env.EMBER_A11Y_ROOT;
+    try {
+      process.env.EMBER_A11Y_ROOT = dir;
+      const empty = auditEmberTemplate({ path: '.' });
+      expect(empty.text).toMatch(/no .*templates found/i);
+      expect(empty.coverage).toEqual({ totalFiles: 0, auditedFiles: 0, offset: 0, nextOffset: null });
+      for (const name of ['a', 'b', 'c']) writeFileSync(join(dir, `${name}.hbs`), '<img src="x">');
+      const first = auditEmberTemplate({ path: '.', maxFiles: 2 });
+      expect(first.coverage).toEqual({ totalFiles: 3, auditedFiles: 2, offset: 0, nextOffset: 2 });
+      expect([...new Set(first.findings.map((f) => f.file))]).toEqual(['a.hbs', 'b.hbs']);
+      const last = auditEmberTemplate({ path: '.', maxFiles: 2, offset: first.coverage.nextOffset });
+      expect(last.coverage).toEqual({ totalFiles: 3, auditedFiles: 1, offset: 2, nextOffset: null });
+      expect([...new Set(last.findings.map((f) => f.file))]).toEqual(['c.hbs']);
+      expect(() => auditEmberTemplate({ path: '.', offset: 3 })).toThrow(/offset/i);
+    } finally {
+      if (prev === undefined) delete process.env.EMBER_A11Y_ROOT;
+      else process.env.EMBER_A11Y_ROOT = prev;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('audits inline source', () => {
     const r = auditEmberTemplate({ source: '<div {{on "click" this.go}}>Go</div>' });
     expect(r.findings.some((f) => f.ruleId === 'keyboard-accessible-click')).toBe(true);

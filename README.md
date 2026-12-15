@@ -227,10 +227,12 @@ It can't measure contrast or size, as a screenshot comparison could, and it can'
 | `get_apg_example` | Keyboard and attribute tables for a specific APG example |
 | `get_ember_example` | HDS Ember code: usage snippets, accessibility docs (conformance, keyboard, WCAG), or implementation source |
 | `search_a11y_guidance` | Full-text search over all of the above |
-| `audit_ember_template` | Lint `.hbs`/`.gjs`/`.gts` source or up to 200 files per path request (results also returned as `structuredContent`). For paths, it also lists a11y lint todos in the audited files |
+| `audit_ember_template` | Lint `.hbs`/`.gjs`/`.gts` source or a page of up to 200 files per path request. Returns findings, deferred a11y lint todos, and coverage in `structuredContent` |
 | `generate_ember_a11y_tests` | Scaffold a QUnit `.gjs` rendering test: `a11yAudit`, role and attribute assertions, and keyboard test skeletons. Tab and unsupported keys are comments; keyboard behavior assertions are TODOs. Required roles must be exposed, not hidden-only; visibility is an approximation |
 
 The server also provides the resource `ember-a11y://guide` (Ember accessibility essentials) and two prompts: `check_a11y_setup` (start here) and `build_accessible_component`.
+
+For a directory audit, `coverage` reports `totalFiles`, `auditedFiles`, `offset`, and `nextOffset`. Repeat the request with `offset` set to `nextOffset` until it is `null`. You can set `maxFiles` from 1 to 200. An empty path result is reported explicitly. Keep the file list unchanged between pages, or restart the audit to avoid missing files.
 
 ### Project setup audit
 

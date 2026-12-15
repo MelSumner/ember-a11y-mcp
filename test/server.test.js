@@ -1,6 +1,9 @@
 import { describe, expect, test, beforeAll, afterAll } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from '../index.js';
 
 let client;
@@ -55,6 +58,30 @@ describe('MCP server', () => {
   test('audit_ember_template returns structured findings', async () => {
     const r = await call('audit_ember_template', { source: '<template><img src="a.png"></template>', filename: 'x.gjs' });
     expect(r.structuredContent.findings).toEqual([expect.objectContaining({ ruleId: 'accessible-name', severity: 'error', line: 1, column: 11 })]);
+  });
+
+  test('template audit exposes empty-scope coverage', async () => {
+    const r = await call('audit_ember_template', { path: 'data' });
+    expect(text(r)).toMatch(/no .*templates found/i);
+    expect(r.structuredContent.coverage).toEqual({ totalFiles: 0, auditedFiles: 0, offset: 0, nextOffset: null });
+  });
+
+  test('template audit exposes pages through MCP', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ea11y-mcp-pages-'));
+    const previous = process.env.EMBER_A11Y_ROOT;
+    try {
+      process.env.EMBER_A11Y_ROOT = root;
+      for (let i = 0; i < 201; i++) writeFileSync(join(root, `${String(i).padStart(3, '0')}.hbs`), '<img src="x">');
+      const first = await call('audit_ember_template', { path: '.' });
+      expect(first.structuredContent.coverage).toEqual({ totalFiles: 201, auditedFiles: 200, offset: 0, nextOffset: 200 });
+      const last = await call('audit_ember_template', { path: '.', offset: 200 });
+      expect(last.structuredContent.coverage).toEqual({ totalFiles: 201, auditedFiles: 1, offset: 200, nextOffset: null });
+      expect(last.structuredContent.findings.every((f) => f.file === '200.hbs')).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.EMBER_A11Y_ROOT;
+      else process.env.EMBER_A11Y_ROOT = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test('tool errors are reported, not thrown', async () => {

@@ -199,12 +199,14 @@ export function createServer() {
       filename: z.string().optional().describe('Filename hint for `source`, e.g. "my-button.gjs"'),
       path: z.string().optional().describe('File or directory relative to the project root'),
       minSeverity: z.enum(['error', 'warning', 'info']).optional(),
+      maxFiles: z.number().int().min(1).max(200).optional().describe('Maximum files per page (default 200)'),
+      offset: z.number().int().min(0).optional().describe('Zero-based file offset for the next page (default 0); use coverage.nextOffset from the previous result'),
     },
     annotations: readOnly,
   }, async (args) => {
     try {
-      const { text: t, findings, todos } = tools.auditEmberTemplate(args);
-      return { content: [{ type: 'text', text: t }], structuredContent: { findings, todos: todos ?? [] } };
+      const { text: t, findings, todos, coverage } = tools.auditEmberTemplate(args);
+      return { content: [{ type: 'text', text: t }], structuredContent: { findings, todos: todos ?? [], coverage } };
     } catch (e) {
       return { content: [{ type: 'text', text: `Error: ${e.message}` }], isError: true };
     }
