@@ -121,6 +121,63 @@ describe('auditProjectSetup', () => {
     expect(statuses(auditProjectSetup({ root }), 'template-lint')).toEqual(['fail']);
   });
 
+  test('accepts eslint-plugin-ember as the template linter', () => {
+    const pkg = goodApp['package.json'];
+    const { 'ember-template-lint': _templateLint, ...devDependencies } = pkg.devDependencies;
+    write({
+      'package.json': { ...pkg, scripts: { 'lint:js': 'eslint .' }, devDependencies: { ...devDependencies, eslint: '^9' } },
+      'eslint.config.js': "import emberTemplateLint from 'eslint-plugin-ember/configs/template-lint-migration';\nexport default [...emberTemplateLint];\n",
+      '.template-lintrc.js': "module.exports = { rules: { 'require-input-label': 'off' } };",
+    });
+    const r = auditProjectSetup({ root });
+    expect(r.checks.filter((c) => c.status !== 'pass' && /ember-template-lint|template-lintrc/.test(c.message))).toEqual([]);
+    expect(find(r, /script runs eslint/i)?.status).toBe('pass');
+  });
+
+  test('accepts template lint without eslint-plugin-ember', () => {
+    const { 'eslint-plugin-ember': _eslint, ...devDependencies } = goodApp['package.json'].devDependencies;
+    write({ ...goodApp, 'package.json': { ...goodApp['package.json'], devDependencies } });
+    const r = auditProjectSetup({ root });
+    expect(r.summary).toMatchObject({ fail: 0, warn: 0 });
+  });
+
+  test('reports missing linters and weakened ESLint template rules', () => {
+    write({ 'package.json': { devDependencies: { 'ember-source': '6' } } });
+    expect(find(auditProjectSetup({ root }), /Neither `ember-template-lint` nor `eslint-plugin-ember`/).status).toBe('fail');
+    write({
+      'package.json': { devDependencies: { 'ember-source': '6', eslint: '9', 'eslint-plugin-ember': '12' } },
+      'eslint.config.js': "export default [{ rules: { 'ember/template-require-input-label': 0, 'ember/template-no-invalid-role': ['warn'] } }];",
+    });
+    const r = auditProjectSetup({ root });
+    expect(find(r, /ember\/template-require-input-label.*set to 0/).status).toBe('warn');
+    expect(find(r, /ember\/template-no-invalid-role.*warn/).status).toBe('warn');
+    expect(find(r, /No package.json script visibly runs ESLint/).status).toBe('warn');
+    expect(find(r, /does not visibly reference template-lint-migration/).status).toBe('warn');
+  });
+
+  test('checks the configured linter when both packages are installed', () => {
+    write({
+      'package.json': { devDependencies: { 'ember-source': '6', 'ember-template-lint': '7', eslint: '9', 'eslint-plugin-ember': '12' }, scripts: { lint: 'eslint .' } },
+      'eslint.config.js': "import migration from 'eslint-plugin-ember/configs/template-lint-migration'; export default [...migration];",
+    });
+    const r = auditProjectSetup({ root });
+    expect(find(r, /No package.json script runs ember-template-lint/)).toBeUndefined();
+    expect(find(r, /script runs ESLint/).status).toBe('pass');
+  });
+
+  test('reports ESLint template accessibility suppressions', () => {
+    write({
+      'package.json': { devDependencies: { 'ember-source': '6', eslint: '9', 'eslint-plugin-ember': '12' } },
+      'app/components/a.gjs': '/* eslint-disable ember/template-no-invalid-role -- reason */\n<template>\n{{! eslint-disable-next-line ember/template-require-input-label }}\n<input>\n<!-- eslint-disable -->\n</template>',
+      'app/components/b.hbs': '{{! eslint-disable-next-line ember/no-classic-classes }}\n<p>Hello</p>',
+    });
+    expect(find(auditProjectSetup({ root }), /inline a11y rule disable/).locations).toEqual([
+      'app/components/a.gjs:1 (eslint: ember/template-no-invalid-role)',
+      'app/components/a.gjs:3 (eslint: ember/template-require-input-label)',
+      'app/components/a.gjs:5 (eslint: (all rules))',
+    ]);
+  });
+
   test('lists Ember packages in a monorepo root and audits a chosen one', () => {
     write({
       'package.json': { name: 'monorepo', private: true },
