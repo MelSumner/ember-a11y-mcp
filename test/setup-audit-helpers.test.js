@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describePackage, expandWorkspaces, parseRoutes, rootGuard, stripJsComments, visitedUrls, workspaceGlobs } from '../lib/setup-audit.js';
@@ -227,11 +227,76 @@ describe('workspaceGlobs', () => {
   test('nothing at all', () => {
     expect(workspaceGlobs(root, guard)).toBeNull();
   });
+
+  test.each(['package.json', 'pnpm-workspace.yaml'])('rejects external %s metadata', (name) => {
+    const outside = mkdtempSync(join(tmpdir(), 'a11y-workspace-outside-'));
+    try {
+      writeFileSync(join(outside, name), name.endsWith('.json') ? '{"workspaces":["apps/*"]}' : 'packages:\n  - apps/*\n');
+      symlinkSync(join(outside, name), join(root, name));
+      expect(() => workspaceGlobs(root, guard)).toThrow(/Metadata path must be inside.*EMBER_A11Y_ROOT/);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  test('rejects a dangling metadata symlink rather than treating it as absent', () => {
+    symlinkSync(join(root, 'missing.json'), join(root, 'package.json'));
+    expect(() => workspaceGlobs(root, guard)).toThrow(/Cannot resolve metadata symlink/);
+  });
+
+  test('rejects a missing metadata file beneath an external or dangling directory link', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'a11y-workspace-outside-'));
+    try {
+      symlinkSync(outside, join(root, 'external'));
+      expect(() => workspaceGlobs(join(root, 'external'), guard)).toThrow(/Metadata path must be inside/);
+      symlinkSync(join(root, 'missing'), join(root, 'dangling'));
+      expect(() => workspaceGlobs(join(root, 'dangling'), guard)).toThrow(/Cannot resolve metadata symlink/);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('expandWorkspaces', () => {
   const pkgs = (...dirs) => write(Object.fromEntries(dirs.map((d) => [`${d}/package.json`, { name: d }])));
   const rel = (list) => list.map((d) => d.slice(root.length + 1));
+
+  test('rejects workspace paths that traverse outside the root before reading them', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'a11y-workspace-outside-'));
+    try {
+      mkdirSync(join(outside, 'packages'));
+      writeFileSync(join(outside, 'packages/package.json'), '{"name":"outside"}');
+      symlinkSync(outside, join(root, 'external'));
+      expect(() => expandWorkspaces(root, ['external/*'], guard)).toThrow(/Metadata path must be inside/);
+      expect(() => expandWorkspaces(root, ['../*'], guard)).toThrow(/Metadata path must be inside/);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  test('allows explicit workspace directory symlinks within the root', () => {
+    pkgs('packages/a');
+    symlinkSync(join(root, 'packages'), join(root, 'linked'));
+    expect(rel(expandWorkspaces(root, ['linked/*'], guard))).toEqual(['linked/a']);
+  });
+
+  test('allows parent-relative workspaces that remain inside the root', () => {
+    pkgs('packages/a');
+    mkdirSync(join(root, 'apps/web'), { recursive: true });
+    expect(rel(expandWorkspaces(join(root, 'apps/web'), ['../../packages/*'], guard))).toEqual(['packages/a']);
+  });
+
+  test('rejects workspace package metadata linked outside the root', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'a11y-workspace-outside-'));
+    try {
+      mkdirSync(join(root, 'packages/a'), { recursive: true });
+      writeFileSync(join(outside, 'package.json'), '{"name":"outside"}');
+      symlinkSync(join(outside, 'package.json'), join(root, 'packages/a/package.json'));
+      expect(() => expandWorkspaces(root, ['packages/*'], guard)).toThrow(/Metadata path must be inside/);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
 
   test('plain, star, question mark and prefix globs', () => {
     pkgs('apps/a', 'apps/b', 'apps/ab', 'libs/x', 'libs/xy');
