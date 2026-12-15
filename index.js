@@ -141,7 +141,7 @@ export function createServer() {
 
   server.registerTool('audit_project_setup', {
     title: 'Audit project accessibility setup (recommended first step)',
-    description: 'Recommended first step for an Ember app or addon. Read-only check that a11y tooling is installed and configured: ember-template-lint, ember-a11y-testing, @ember/test-helpers, eslint-plugin-ember and ember-a11y-lint as devDependencies; template-lint extends "recommended" with no a11y rules turned off or downgraded; inline a11y rule disables in templates; a11y violations deferred as lint todos (.lint-todo); setupGlobalA11yHooks in the test helper and disabled axe rules; which routes in app/router are visited by an acceptance test that runs axe; and lint scripts. Returns pass/warn/fail checks with fixes. Changes nothing.',
+    description: 'Recommended first step for an Ember app or addon. Read-only checks for ember-template-lint or eslint-plugin-ember, ember-a11y-testing, @ember/test-helpers and ember-a11y-lint; template lint configuration and inline a11y disables; deferred lint todos; test helper setup, disabled axe rules, route test coverage and lint scripts. Configuration checks are static heuristics, not proof of rule coverage. Returns pass/warn/fail checks with fixes. Changes nothing.',
     inputSchema: {
       path: z.string().optional().describe('App or addon directory relative to the project root (default "."). For monorepos, the tool lists Ember packages to choose from.'),
     },

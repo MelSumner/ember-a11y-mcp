@@ -122,6 +122,16 @@ Process:
 
 To confirm it's connected, check that the agent's reply comes from an `ember-a11y` tool call. Many clients can also invoke the `check_a11y_setup` prompt directly.
 
+#### Optional: install agent skills
+
+From your Ember project's root, install the bundled `a11y-config` and `wcag-audit` skills for agents that support `.github/skills`:
+
+```sh
+npx --yes --package=ember-a11y-mcp ember-a11y-install-skills
+```
+
+The command also installs their shared reference files. Run it again after updating the package to update unchanged installed files. It refuses to overwrite locally modified files or different unmanaged files. Review and reconcile those files before retrying. It does not modify user-wide skills. The bundled skills were adapted from [a11y-ai-skills](https://github.com/MelSumner/a11y-ai-skills).
+
 ### 4. Optional: add it to your app
 
 Install the package as a devDependency to run the linter from your app's scripts or use the [focus visibility test helper](#focus-visibility-test-helper):
@@ -226,15 +236,15 @@ The server also provides the resource `ember-a11y://guide` (Ember accessibility 
 
 `audit_project_setup` is read-only; the `check_a11y_setup` prompt asks the agent to run it. Its static, best-effort checks cover:
 
-- `ember-template-lint`, `ember-a11y-testing`, `@ember/test-helpers` and `eslint-plugin-ember` are devDependencies.
-- `.template-lintrc` extends `recommended` and doesn't turn off or downgrade any a11y rule. Commented-out rules are ignored. Rules in `overrides` are reported with their `files` scope: as info when every glob is under `tests/`, otherwise as a warning.
-- Templates have no inline a11y rule disables (`template-lint-disable`, `ember-a11y-disable`, with or without quoted rule names), and every `-disable` has a matching `-enable`. Otherwise it silently applies to the rest of the file, or of the enclosing element. Disables inside an opening tag are scoped to that element and don't need one.
+- Either `ember-template-lint` or `eslint-plugin-ember` is a dependency, alongside `ember-a11y-testing` and `@ember/test-helpers`.
+- `.template-lintrc` extends `recommended` and doesn't turn off or downgrade any a11y rule. Commented-out rules are ignored. Rules in `overrides` are reported with their `files` scope: as info when every glob is under `tests/`, otherwise as a warning. For ESLint, the audit looks for `template-lint-migration` and weakened `ember/template-*` rules in the nearest configuration. It cannot resolve imported configurations or prove which rules apply to each file.
+- Templates have no inline a11y rule disables (`template-lint-disable`, `eslint-disable`, or `ember-a11y-disable`). The audit checks matching enables for template-lint and ember-a11y-lint disables. ESLint suppressions are detected heuristically and their scope is not checked.
 - No a11y violations are deferred as lint todos in `.lint-todo`, and a11y todos have due dates (todo decay isn't turned off).
 - The test helper calls `setupGlobalA11yHooks`, and tests don't disable axe rules in `rules: { … }` run options.
 - Routes in `app/router` and discoverable mounted Ember engines (`this.mount`, read from `addon/routes.{js,ts}` or `src/routes.{js,ts}`), against acceptance tests that appear to run axe. See [route coverage](#route-coverage) below.
-- A package.json script runs `ember-template-lint` (and, optionally, `ember-a11y-lint`).
+- A package.json script runs the configured template linter. The audit also suggests an optional `ember-a11y-lint` script.
 
-Each check is pass, warn, fail or info; some include a suggested fix. Results are also returned as `structuredContent`. Some lists are capped at 25 entries and end with "…and N more". Suggested template paths are relative to the server root; package installation and lint commands should be run in the relevant package directory. HTML Validate checks are left out for now.
+Each check is pass, warn, fail or info; some include a suggested fix. Results are also returned as `structuredContent`. The server does not run either external linter. The `wcag-audit` skill runs configured lint commands separately and reports coverage gaps. Some lists are capped at 25 entries and end with "…and N more". Suggested template paths are relative to the server root; package installation and lint commands should be run in the relevant package directory. HTML Validate checks are left out for now.
 
 **Monorepos and addons:**
 

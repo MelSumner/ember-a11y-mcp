@@ -19,12 +19,14 @@
   "main": "index.js",
   "bin": {
     "ember-a11y-lint": "./bin/ember-a11y-lint.js",
-    "ember-a11y-mcp": "./index.js"
+    "ember-a11y-mcp": "./index.js",
+    "ember-a11y-install-skills": "./bin/ember-a11y-install-skills.js"
   },
   "files": [
     "index.js",
     "bin",
     "lib",
+    "skills",
     "test-support",
     "data",
     "LICENSE",
