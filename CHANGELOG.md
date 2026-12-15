@@ -1,5 +1,16 @@
 # Changelog
 
+## Release (2026-12-15)
+
+* ember-a11y-mcp 0.2.0 (minor)
+
+#### :rocket: Enhancement
+* `ember-a11y-mcp`
+  * [#23](https://github.com/MelSumner/ember-a11y-mcp/pull/23) Guard workspace metadata against external symlinks ([@MelSumner](https://github.com/MelSumner))
+
+#### Committers: 1
+- Melanie Sumner Temple ([@MelSumner](https://github.com/MelSumner))
+
 ## Release (2026-12-08)
 
 * ember-a11y-mcp 0.1.6 (patch)
