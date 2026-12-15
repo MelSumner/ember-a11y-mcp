@@ -1,8 +1,10 @@
-import { describe, expect, test, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { describe, expect, test, beforeEach, afterEach, vi } from 'vitest';
+import fs, { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { importSpecifiers, relatedFiles, templateInvocations } from '../lib/related-files.js';
+import { componentTemplateResolver, importSpecifiers, relatedFiles, templateInvocations } from '../lib/related-files.js';
+import { readMetadataJson } from '../lib/setup-audit.js';
 
 let root;
 const write = (files) => {
@@ -123,6 +125,79 @@ describe('relatedFiles', () => {
     write(monorepo);
     expect(() => relatedFiles({ root, path: '../etc/passwd' })).toThrow(/inside/);
     expect(() => relatedFiles({ root, path: 'apps/web/missing.js' })).toThrow(/No file/);
+  });
+
+  test('rejects external project, ancestor, and app configuration metadata', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'ea11y-rel-outside-'));
+    try {
+      write({
+        'apps/web/app/router.js': '',
+        'apps/web/app/components/card.hbs': '<CardButton />',
+      });
+      writeFileSync(join(outside, 'package.json'), JSON.stringify({ name: 'outside' }));
+      writeFileSync(join(outside, 'environment.js'), "modulePrefix: 'outside'");
+      const source = 'apps/web/app/components/card.hbs';
+      const packageFile = join(root, 'apps/web/package.json');
+      symlinkSync(join(outside, 'package.json'), packageFile);
+      expect(() => relatedFiles({ root, path: source })).toThrow(/Metadata path must be inside.*EMBER_A11Y_ROOT/);
+      expect(() => componentTemplateResolver(root, source, '')).toThrow(/Metadata path must be inside/);
+      rmSync(packageFile);
+      write({ 'apps/web/package.json': { name: 'web' } });
+      symlinkSync(join(outside, 'package.json'), join(root, 'package.json'));
+      expect(() => relatedFiles({ root, path: source })).toThrow(/Metadata path must be inside/);
+      rmSync(join(root, 'package.json'));
+      mkdirSync(join(root, 'apps/web/config'));
+      symlinkSync(join(outside, 'environment.js'), join(root, 'apps/web/config/environment.js'));
+      expect(() => relatedFiles({ root, path: source })).toThrow(/Metadata path must be inside/);
+      expect(() => componentTemplateResolver(root, source, '')).toThrow(/Metadata path must be inside/);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  test('does not read blocked external metadata', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'ea11y-rel-outside-'));
+    const externalFile = join(outside, 'package.json');
+    let read;
+    try {
+      write({ 'app/components/card.hbs': '<p>Card</p>' });
+      writeFileSync(externalFile, '{"name":"outside"}');
+      symlinkSync(externalFile, join(root, 'package.json'));
+      read = vi.spyOn(fs, 'readFileSync');
+      syncBuiltinESMExports();
+      readMetadataJson(externalFile);
+      expect(read).toHaveBeenCalledWith(externalFile, 'utf8');
+      read.mockClear();
+      expect(() => relatedFiles({ root, path: 'app/components/card.hbs' })).toThrow(/Metadata path must be inside/);
+      expect(read.mock.calls.some(([file]) => file === externalFile || file === join(root, 'package.json'))).toBe(false);
+    } finally {
+      read?.mockRestore();
+      syncBuiltinESMExports();
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  test('accepts in-root metadata links and a trusted common parent', () => {
+    write({
+      'project/app/router.js': '',
+      'project/app/components/card.hbs': '<p>Card</p>',
+      'shared/package.json': { name: 'shared-app' },
+      'shared/environment.js': "modulePrefix: 'shared-prefix'",
+    });
+    symlinkSync(join(root, 'shared/package.json'), join(root, 'project/package.json'));
+    mkdirSync(join(root, 'project/config'));
+    symlinkSync(join(root, 'shared/environment.js'), join(root, 'project/config/environment.js'));
+    expect(() => relatedFiles({ root: join(root, 'project'), path: 'app/components/card.hbs' })).toThrow(/Metadata path must be inside/);
+    expect(relatedFiles({ root, path: 'project/app/components/card.hbs' }).unit).toMatchObject({
+      kind: 'component', name: 'card', package: 'shared-prefix',
+    });
+  });
+
+  test('handles a source file without a package', () => {
+    write({ 'component.hbs': '<CardButton />' });
+    expect(relatedFiles({ root, path: 'component.hbs' })).toMatchObject({
+      unit: { kind: 'file', name: null, package: null }, related: [], unresolved: ['<CardButton>'],
+    });
   });
 });
 

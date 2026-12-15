@@ -83,6 +83,28 @@ describe('MCP server over stdio', () => {
     expect(r.isError).toBe(true);
   });
 
+  test('reports blocked project metadata for discovery, template resolution and setup', async () => {
+    const metadata = join(root, 'package.json');
+    const template = join(root, 'app/components/metadata-check.hbs');
+    writeFileSync(join(outside, 'package.json'), '{"name":"outside","dependencies":{"ember-source":"6"}}');
+    writeFileSync(template, '<CardButton><:editLink><Link /></:editLink></CardButton>');
+    symlinkSync(join(outside, 'package.json'), metadata);
+    try {
+      for (const [name, args] of [
+        ['get_related_files', { path: 'app/components/metadata-check.hbs' }],
+        ['audit_ember_template', { path: 'app/components/metadata-check.hbs' }],
+        ['audit_project_setup', {}],
+      ]) {
+        const r = await client.callTool({ name, arguments: args });
+        expect(r.isError, name).toBe(true);
+        expect(text(r), name).toMatch(/Metadata path must be inside.*EMBER_A11Y_ROOT/);
+      }
+    } finally {
+      rmSync(metadata);
+      rmSync(template);
+    }
+  });
+
   test('serves every data-backed tool from the shipped data files', async () => {
     const calls = {
       get_aria_role: { role: 'combobox' },

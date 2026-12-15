@@ -20,7 +20,9 @@ Runtime lookups run locally and offline. The guidance is pre-extracted from WCAG
 
 The MCP runs through `npx`; no repository clone or project dependency is required. Set `EMBER_A11Y_ROOT` to the Ember app or monorepo being analyzed; if omitted, the server uses its working directory. File-path inputs and template companion scripts are checked against this root, and inline template filenames are resolved relative to it.
 
-**Security limitation:** Do not rely on `EMBER_A11Y_ROOT` as a complete filesystem boundary for untrusted workspaces. For example, related-file discovery and component resolution can follow project metadata symlinks outside the root. Use only trusted workspaces until this is addressed.
+Related-file discovery, component resolution and workspace-glob discovery check project metadata and traversed workspace paths against the root; metadata links outside it cause an error. If a workspace spans multiple directories, set `EMBER_A11Y_ROOT` to a trusted common parent containing them; this trusts the entire selected root. The CLI uses its working directory as the root, so run it from that parent.
+
+**Security limitation:** Do not rely on `EMBER_A11Y_ROOT` as a complete filesystem boundary or OS sandbox for untrusted workspaces. Filesystem paths can change during an audit, and other operations may have different restrictions. Use only trusted workspaces.
 
 The commands below use the published package, which may not include changes in this repository since its latest release.
 

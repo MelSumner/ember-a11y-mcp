@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeAll, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +33,26 @@ describe('ember-a11y-lint CLI', () => {
 
   test('exits 0 for clean files', () => {
     expect(run('clean').status).toBe(0);
+  });
+
+  test('reports blocked metadata during lint and fix', () => {
+    const project = mkdtempSync(join(tmpdir(), 'ea11y-cli-project-'));
+    const outside = mkdtempSync(join(tmpdir(), 'ea11y-cli-metadata-'));
+    try {
+      mkdirSync(join(project, 'app/components'), { recursive: true });
+      writeFileSync(join(project, 'app/components/card.hbs'), '<CardButton><:editLink><Link /></:editLink></CardButton>');
+      writeFileSync(join(outside, 'package.json'), '{"name":"outside"}');
+      symlinkSync(join(outside, 'package.json'), join(project, 'package.json'));
+      const lint = spawnSync(process.execPath, [bin, 'app'], { cwd: project, encoding: 'utf8' });
+      expect(lint.status).toBe(1);
+      expect(lint.stdout).toMatch(/Metadata path must be inside.*EMBER_A11Y_ROOT.*internal-error/);
+      const fix = spawnSync(process.execPath, [bin, 'app', '--fix'], { cwd: project, encoding: 'utf8' });
+      expect(fix.status).toBe(2);
+      expect(fix.stderr).toMatch(/Metadata path must be inside.*EMBER_A11Y_ROOT/);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   test('json format', () => {
