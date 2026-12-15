@@ -106,6 +106,18 @@ describe('MCP server', () => {
     expect(setup.messages[0].content.text).toMatch(/audit_project_setup\(\{ path: "packages\/app" \}\)[\s\S]*until I confirm/);
   });
 
+  test('project audit prompt discovers paths and requires complete coverage', async () => {
+    const prompts = await client.listPrompts();
+    expect(prompts.prompts.map((p) => p.name)).toContain('audit_project');
+    const prompt = await client.getPrompt({ name: 'audit_project', arguments: { path: 'packages/ui' } });
+    const content = prompt.messages[0].content.text;
+    expect(content).toContain('packages/ui');
+    expect(content).toMatch(/audit_project_setup[\s\S]*templateDirs/);
+    expect(content).toMatch(/audit_ember_template[\s\S]*nextOffset/);
+    expect(content).toMatch(/manual/i);
+    expect(content).toMatch(/do not.*(install|edit)/i);
+  });
+
   test('instructions recommend audit_project_setup as the first step', () => {
     expect(client.getInstructions()).toMatch(/first step[\s\S]*audit_project_setup/);
   });

@@ -239,6 +239,28 @@ export function createServer() {
     contents: [{ uri: uri.href, mimeType: 'text/markdown', text: emberGeneral.map((g) => `## ${g.topic}\n${g.text}`).join('\n\n') }],
   }));
 
+  server.registerPrompt('audit_project', {
+    title: 'Audit an Ember project',
+    description: 'Discover the project and audit its templates, deferred a11y todos and manual follow-up.',
+    argsSchema: {
+      path: z.string().optional().describe('App or addon directory relative to the project root (default ".")'),
+    },
+  }, ({ path }) => ({
+    messages: [{
+      role: 'user',
+      content: {
+        type: 'text',
+        text: `Audit this Ember project's accessibility.
+
+1. Call audit_project_setup(${path ? JSON.stringify({ path }) : ''}). If it lists one Ember package, call it again for that package. If it lists multiple packages, ask me which one to audit. If no package can be identified, report the gap and stop. Use the returned project.templateDirs; do not guess paths.
+2. Call audit_ember_template for each discovered template directory, even if setup checks fail. Follow coverage.nextOffset until it is null. Record empty directories, failed calls, or incomplete pages as coverage gaps.
+3. Call list_a11y_todos for the selected package. Include deferred violations in the report without counting them twice.
+4. Summarize setup failures, template findings, deferred violations, and coverage gaps. Separate automated findings from manual follow-up for keyboard, screen reader, contrast, and zoom checks. Do not claim WCAG conformance.
+5. Do not install packages, run external lint scripts, or edit files without my confirmation.`,
+      },
+    }],
+  }));
+
   server.registerPrompt('check_a11y_setup', {
     title: 'Check accessibility setup (start here)',
     description: 'Recommended first step: audit an Ember project\'s a11y linting and testing setup and get a prioritized fix list.',
