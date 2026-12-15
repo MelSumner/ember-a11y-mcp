@@ -104,6 +104,8 @@ describe('MCP server', () => {
     expect(p.messages[0].content.text).toMatch(/get_ember_example[\s\S]*audit_ember_template[\s\S]*get_wcag_criterion/);
     const setup = await client.getPrompt({ name: 'check_a11y_setup', arguments: { path: 'packages/app' } });
     expect(setup.messages[0].content.text).toMatch(/audit_project_setup\(\{ path: "packages\/app" \}\)[\s\S]*until I confirm/);
+    expect(setup.messages[0].content.text).toMatch(/project\.templateDirs/);
+    expect(setup.messages[0].content.text).not.toContain('app/components and app/templates');
   });
 
   test('project audit prompt discovers paths and requires complete coverage', async () => {

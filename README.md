@@ -102,7 +102,7 @@ Check this Ember project's accessibility tooling setup.
 1. Call audit_project_setup with the project path. If it reports that the directory isn't an Ember package and lists candidates, ask me which one to use and run it again.
 2. Summarize the failing checks first, then the warnings, as a short prioritized fix list using the fixes the tool returns.
 3. Don't install packages or edit files until I confirm. When I do, make one change at a time and re-run audit_project_setup to verify it.
-4. Once the setup passes, suggest running audit_ember_template on app/components and app/templates.
+4. Once the setup passes, suggest running audit_ember_template on each path in the returned project.templateDirs. If no paths are returned, report that templates could not be located.
 ```
 
 **Audit an Ember project**
