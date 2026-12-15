@@ -2,17 +2,25 @@
   "solution": {
     "ember-a11y-mcp": {
       "impact": "patch",
-      "oldVersion": "0.1.4",
-      "newVersion": "0.1.5",
+      "oldVersion": "0.1.5",
+      "newVersion": "0.1.6",
       "tagName": "latest",
       "constraints": [
         {
           "impact": "patch",
           "reason": "Appears in changelog section :bug: Bug Fix"
+        },
+        {
+          "impact": "patch",
+          "reason": "Appears in changelog section :memo: Documentation"
+        },
+        {
+          "impact": "patch",
+          "reason": "Appears in changelog section :house: Internal"
         }
       ],
       "pkgJSONPath": "./package.json"
     }
   },
-  "description": "## Release (2026-11-23)\n\n* ember-a11y-mcp 0.1.5 (patch)\n\n#### :bug: Bug Fix\n* `ember-a11y-mcp`\n  * [#12](https://github.com/MelSumner/ember-a11y-mcp/pull/12) Keep regex literals intact when stripping JS comments ([@MelSumner](https://github.com/MelSumner))\n\n#### Committers: 1\n- Melanie Sumner Temple ([@MelSumner](https://github.com/MelSumner))\n"
+  "description": "## Release (2026-12-08)\n\n* ember-a11y-mcp 0.1.6 (patch)\n\n#### :bug: Bug Fix\n* `ember-a11y-mcp`\n  * [#21](https://github.com/MelSumner/ember-a11y-mcp/pull/21) Fix nr 04 fresh styles ([@MelSumner](https://github.com/MelSumner))\n  * [#20](https://github.com/MelSumner/ember-a11y-mcp/pull/20) Fix nr 03 pseudo focus visibility ([@MelSumner](https://github.com/MelSumner))\n  * [#18](https://github.com/MelSumner/ember-a11y-mcp/pull/18) Fix nr 01 companion root ([@MelSumner](https://github.com/MelSumner))\n  * [#17](https://github.com/MelSumner/ember-a11y-mcp/pull/17) Fix 08 readme crlf ([@MelSumner](https://github.com/MelSumner))\n\n#### :memo: Documentation\n* `ember-a11y-mcp`\n  * [#22](https://github.com/MelSumner/ember-a11y-mcp/pull/22) Align README and setup guidance with implementation ([@MelSumner](https://github.com/MelSumner))\n  * [#15](https://github.com/MelSumner/ember-a11y-mcp/pull/15) Added the ability to copy prompts ([@MelSumner](https://github.com/MelSumner))\n\n#### :house: Internal\n* `ember-a11y-mcp`\n  * [#17](https://github.com/MelSumner/ember-a11y-mcp/pull/17) Fix 08 readme crlf ([@MelSumner](https://github.com/MelSumner))\n\n#### Committers: 1\n- Melanie Sumner Temple ([@MelSumner](https://github.com/MelSumner))\n"
 }
