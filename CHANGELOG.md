@@ -2,6 +2,17 @@
 
 ## Release (2026-12-15)
 
+* ember-a11y-mcp 0.2.1 (patch)
+
+#### :bug: Bug Fix
+* `ember-a11y-mcp`
+  * [#25](https://github.com/MelSumner/ember-a11y-mcp/pull/25) Support ESLint template audits and bundle skills ([@MelSumner](https://github.com/MelSumner))
+
+#### Committers: 1
+- Melanie Sumner Temple ([@MelSumner](https://github.com/MelSumner))
+
+## Release (2026-12-15)
+
 * ember-a11y-mcp 0.2.0 (minor)
 
 #### :rocket: Enhancement
