@@ -26,6 +26,14 @@ Related-file discovery, component resolution and workspace-glob discovery check 
 
 The commands below use the published package, which may not include changes in this repository since its latest release.
 
+**Guided VS Code setup:** from the root of your Ember app, preview the MCP configuration and bundled skills:
+
+```sh
+npx --yes --package=ember-a11y-mcp ember-a11y-init
+```
+
+To apply the preview, run the same command with `--apply`. This adds the `ember-a11y` server to `.vscode/mcp.json` and installs the skills in `.github/skills`. It preserves other JSON settings, but refuses a conflicting server, modified or unmanaged skill files, symlinks, and invalid or commented JSON. Resolve conflicts or edit the configuration manually before retrying. If a write fails, some skill files may already have changed; review them before retrying. Restart your agent to load the configuration and skills.
+
 **VS Code (GitHub Copilot):** create `.vscode/mcp.json` in your Ember app:
 
 ```json
@@ -102,7 +110,19 @@ Check this Ember project's accessibility tooling setup.
 1. Call audit_project_setup with the project path. If it reports that the directory isn't an Ember package and lists candidates, ask me which one to use and run it again.
 2. Summarize the failing checks first, then the warnings, as a short prioritized fix list using the fixes the tool returns.
 3. Don't install packages or edit files until I confirm. When I do, make one change at a time and re-run audit_project_setup to verify it.
-4. Once the setup passes, suggest running audit_ember_template on app/components and app/templates.
+4. Once the setup passes, suggest running audit_ember_template on each path in the returned project.templateDirs. If no paths are returned, report that templates could not be located.
+```
+
+**Audit an Ember project**
+
+```text
+Audit this Ember project's accessibility.
+
+1. Call audit_project_setup. If it lists one Ember package, call it again for that package. If it lists multiple packages, ask me which one to audit. If no package can be identified, report the gap and stop. Use the returned project.templateDirs; do not guess paths.
+2. Call audit_ember_template for each discovered template directory, even if setup checks fail. Follow coverage.nextOffset until it is null. Record empty directories, failed calls, or incomplete pages as coverage gaps.
+3. Call list_a11y_todos for the selected package. Include deferred violations in the report without counting them twice.
+4. Summarize setup failures, template findings, deferred violations, and coverage gaps. Separate automated findings from manual follow-up for keyboard, screen reader, contrast, and zoom checks. Do not claim WCAG conformance.
+5. Do not install packages, run external lint scripts, or edit files without my confirmation.
 ```
 
 **Build an accessible Ember component**
@@ -131,6 +151,8 @@ npx --yes --package=ember-a11y-mcp ember-a11y-install-skills
 ```
 
 The command also installs their shared reference files. Run it again after updating the package to update unchanged installed files. It refuses to overwrite locally modified files or different unmanaged files. Review and reconcile those files before retrying. It does not modify user-wide skills. The bundled skills were adapted from [a11y-ai-skills](https://github.com/MelSumner/a11y-ai-skills).
+
+Add `--dry-run` to preview skill changes and check for conflicts without writing files.
 
 ### 4. Optional: add it to your app
 
@@ -227,10 +249,12 @@ It can't measure contrast or size, as a screenshot comparison could, and it can'
 | `get_apg_example` | Keyboard and attribute tables for a specific APG example |
 | `get_ember_example` | HDS Ember code: usage snippets, accessibility docs (conformance, keyboard, WCAG), or implementation source |
 | `search_a11y_guidance` | Full-text search over all of the above |
-| `audit_ember_template` | Lint `.hbs`/`.gjs`/`.gts` source or up to 200 files per path request (results also returned as `structuredContent`). For paths, it also lists a11y lint todos in the audited files |
+| `audit_ember_template` | Lint `.hbs`/`.gjs`/`.gts` source or a page of up to 200 files per path request. Returns findings, deferred a11y lint todos, and coverage in `structuredContent` |
 | `generate_ember_a11y_tests` | Scaffold a QUnit `.gjs` rendering test: `a11yAudit`, role and attribute assertions, and keyboard test skeletons. Tab and unsupported keys are comments; keyboard behavior assertions are TODOs. Required roles must be exposed, not hidden-only; visibility is an approximation |
 
-The server also provides the resource `ember-a11y://guide` (Ember accessibility essentials) and two prompts: `check_a11y_setup` (start here) and `build_accessible_component`.
+The server also provides the resource `ember-a11y://guide` (Ember accessibility essentials) and three prompts: `check_a11y_setup`, `audit_project`, and `build_accessible_component`.
+
+For a directory audit, `coverage` reports `totalFiles`, `auditedFiles`, `offset`, and `nextOffset`. Repeat the request with `offset` set to `nextOffset` until it is `null`. You can set `maxFiles` from 1 to 200. An empty path result is reported explicitly. Keep the file list unchanged between pages, or restart the audit to avoid missing files.
 
 ### Project setup audit
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { atomicWrite, checkPath, existing } from '../lib/install-files.js';
 
 const source = fileURLToPath(new URL('../skills/', import.meta.url));
 const target = resolve('.github/skills');
@@ -18,38 +19,7 @@ function filesIn(dir) {
   });
 }
 
-function existing(path) {
-  try {
-    return lstatSync(path);
-  } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  }
-}
-
-function checkPath(path) {
-  const parts = relative(process.cwd(), path).split(sep);
-  let current = process.cwd();
-  for (const part of parts) {
-    current = join(current, part);
-    const stat = existing(current);
-    if (stat?.isSymbolicLink()) throw new Error(`Refusing to write through symlink: ${current}`);
-    if (stat && current !== path && !stat.isDirectory()) throw new Error(`Not a directory: ${current}`);
-  }
-}
-
-function atomicWrite(path, content) {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temp, content, { flag: 'wx' });
-    renameSync(temp, path);
-  } finally {
-    if (existing(temp)) unlinkSync(temp);
-  }
-}
-
-function install() {
+function install({ dryRun = false } = {}) {
   const manifestPath = join(target, manifestName);
   checkPath(manifestPath);
   const old = existing(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : { files: {} };
@@ -71,21 +41,28 @@ function install() {
     if (currentHash !== nextHash) updates.push({ destination, content });
     next[name] = nextHash;
   }
+  if (dryRun) {
+    console.log(updates.length ? 'Skill files to install or update:' : 'Skill files are up to date.');
+    for (const update of updates) console.log(`  ${relative(process.cwd(), update.destination)}`);
+    console.log(`Skill manifest: ${relative(process.cwd(), manifestPath)}`);
+    return;
+  }
   for (const update of updates) atomicWrite(update.destination, update.content);
   atomicWrite(manifestPath, `${JSON.stringify({ files: next }, null, 2)}\n`);
   console.log(`Installed a11y-config and wcag-audit in ${target}.`);
 }
 
-if (process.argv.length > 2) {
+if (process.argv.length > 2 && process.argv[2] !== '--dry-run') {
   if (process.argv.length === 3 && ['--help', '-h'].includes(process.argv[2])) {
-    console.log('Usage: ember-a11y-install-skills\n\nInstall or update the bundled skills in .github/skills of the current directory.');
+    console.log('Usage: ember-a11y-install-skills [--dry-run]\n\nInstall or update the bundled skills in .github/skills of the current directory.');
   } else {
-    console.error('Usage: ember-a11y-install-skills');
+    console.error('Usage: ember-a11y-install-skills [--dry-run]');
     process.exitCode = 2;
   }
 } else {
   try {
-    install();
+    if (process.argv.length > 3) throw new Error('Usage: ember-a11y-install-skills [--dry-run]');
+    install({ dryRun: process.argv[2] === '--dry-run' });
   } catch (error) {
     console.error(`Could not install skills: ${error.message}`);
     process.exitCode = 1;

@@ -1,6 +1,9 @@
 import { describe, expect, test, beforeAll, afterAll } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from '../index.js';
 
 let client;
@@ -57,6 +60,30 @@ describe('MCP server', () => {
     expect(r.structuredContent.findings).toEqual([expect.objectContaining({ ruleId: 'accessible-name', severity: 'error', line: 1, column: 11 })]);
   });
 
+  test('template audit exposes empty-scope coverage', async () => {
+    const r = await call('audit_ember_template', { path: 'data' });
+    expect(text(r)).toMatch(/no .*templates found/i);
+    expect(r.structuredContent.coverage).toEqual({ totalFiles: 0, auditedFiles: 0, offset: 0, nextOffset: null });
+  });
+
+  test('template audit exposes pages through MCP', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ea11y-mcp-pages-'));
+    const previous = process.env.EMBER_A11Y_ROOT;
+    try {
+      process.env.EMBER_A11Y_ROOT = root;
+      for (let i = 0; i < 201; i++) writeFileSync(join(root, `${String(i).padStart(3, '0')}.hbs`), '<img src="x">');
+      const first = await call('audit_ember_template', { path: '.' });
+      expect(first.structuredContent.coverage).toEqual({ totalFiles: 201, auditedFiles: 200, offset: 0, nextOffset: 200 });
+      const last = await call('audit_ember_template', { path: '.', offset: 200 });
+      expect(last.structuredContent.coverage).toEqual({ totalFiles: 201, auditedFiles: 1, offset: 200, nextOffset: null });
+      expect(last.structuredContent.findings.every((f) => f.file === '200.hbs')).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.EMBER_A11Y_ROOT;
+      else process.env.EMBER_A11Y_ROOT = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('tool errors are reported, not thrown', async () => {
     const r = await call('audit_ember_template', { path: '../../../etc' });
     expect(r.isError).toBe(true);
@@ -77,6 +104,20 @@ describe('MCP server', () => {
     expect(p.messages[0].content.text).toMatch(/get_ember_example[\s\S]*audit_ember_template[\s\S]*get_wcag_criterion/);
     const setup = await client.getPrompt({ name: 'check_a11y_setup', arguments: { path: 'packages/app' } });
     expect(setup.messages[0].content.text).toMatch(/audit_project_setup\(\{ path: "packages\/app" \}\)[\s\S]*until I confirm/);
+    expect(setup.messages[0].content.text).toMatch(/project\.templateDirs/);
+    expect(setup.messages[0].content.text).not.toContain('app/components and app/templates');
+  });
+
+  test('project audit prompt discovers paths and requires complete coverage', async () => {
+    const prompts = await client.listPrompts();
+    expect(prompts.prompts.map((p) => p.name)).toContain('audit_project');
+    const prompt = await client.getPrompt({ name: 'audit_project', arguments: { path: 'packages/ui' } });
+    const content = prompt.messages[0].content.text;
+    expect(content).toContain('packages/ui');
+    expect(content).toMatch(/audit_project_setup[\s\S]*templateDirs/);
+    expect(content).toMatch(/audit_ember_template[\s\S]*nextOffset/);
+    expect(content).toMatch(/manual/i);
+    expect(content).toMatch(/do not.*(install|edit)/i);
   });
 
   test('instructions recommend audit_project_setup as the first step', () => {
