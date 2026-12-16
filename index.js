@@ -199,12 +199,14 @@ export function createServer() {
       filename: z.string().optional().describe('Filename hint for `source`, e.g. "my-button.gjs"'),
       path: z.string().optional().describe('File or directory relative to the project root'),
       minSeverity: z.enum(['error', 'warning', 'info']).optional(),
+      maxFiles: z.number().int().min(1).max(200).optional().describe('Maximum files per page (default 200)'),
+      offset: z.number().int().min(0).optional().describe('Zero-based file offset for the next page (default 0); use coverage.nextOffset from the previous result'),
     },
     annotations: readOnly,
   }, async (args) => {
     try {
-      const { text: t, findings, todos } = tools.auditEmberTemplate(args);
-      return { content: [{ type: 'text', text: t }], structuredContent: { findings, todos: todos ?? [] } };
+      const { text: t, findings, todos, coverage } = tools.auditEmberTemplate(args);
+      return { content: [{ type: 'text', text: t }], structuredContent: { findings, todos: todos ?? [], coverage } };
     } catch (e) {
       return { content: [{ type: 'text', text: `Error: ${e.message}` }], isError: true };
     }
@@ -237,6 +239,28 @@ export function createServer() {
     contents: [{ uri: uri.href, mimeType: 'text/markdown', text: emberGeneral.map((g) => `## ${g.topic}\n${g.text}`).join('\n\n') }],
   }));
 
+  server.registerPrompt('audit_project', {
+    title: 'Audit an Ember project',
+    description: 'Discover the project and audit its templates, deferred a11y todos and manual follow-up.',
+    argsSchema: {
+      path: z.string().optional().describe('App or addon directory relative to the project root (default ".")'),
+    },
+  }, ({ path }) => ({
+    messages: [{
+      role: 'user',
+      content: {
+        type: 'text',
+        text: `Audit this Ember project's accessibility.
+
+1. Call audit_project_setup(${path ? JSON.stringify({ path }) : ''}). If it lists one Ember package, call it again for that package. If it lists multiple packages, ask me which one to audit. If no package can be identified, report the gap and stop. Use the returned project.templateDirs; do not guess paths.
+2. Call audit_ember_template for each discovered template directory, even if setup checks fail. Follow coverage.nextOffset until it is null. Record empty directories, failed calls, or incomplete pages as coverage gaps.
+3. Call list_a11y_todos for the selected package. Include deferred violations in the report without counting them twice.
+4. Summarize setup failures, template findings, deferred violations, and coverage gaps. Separate automated findings from manual follow-up for keyboard, screen reader, contrast, and zoom checks. Do not claim WCAG conformance.
+5. Do not install packages, run external lint scripts, or edit files without my confirmation.`,
+      },
+    }],
+  }));
+
   server.registerPrompt('check_a11y_setup', {
     title: 'Check accessibility setup (start here)',
     description: 'Recommended first step: audit an Ember project\'s a11y linting and testing setup and get a prioritized fix list.',
@@ -253,7 +277,7 @@ export function createServer() {
 1. Call audit_project_setup(${path ? `{ path: "${path}" }` : ''}). If it reports that the directory isn't an Ember package and lists candidates, ask me which one to use and run it again.
 2. Summarize the failing checks first, then the warnings, as a short prioritized fix list using the fixes the tool returns.
 3. Don't install packages or edit files until I confirm. When I do, make one change at a time and re-run audit_project_setup to verify it.
-4. Once the setup passes, suggest running audit_ember_template on app/components and app/templates.`,
+4. Once the setup passes, suggest running audit_ember_template on each path in the returned project.templateDirs. If no paths are returned, report that templates could not be located.`,
       },
     }],
   }));
