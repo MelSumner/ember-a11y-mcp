@@ -26,6 +26,14 @@ Related-file discovery, component resolution and workspace-glob discovery check 
 
 The commands below use the published package, which may not include changes in this repository since its latest release.
 
+**Guided VS Code setup:** from the root of your Ember app, preview the MCP configuration and bundled skills:
+
+```sh
+npx --yes --package=ember-a11y-mcp ember-a11y-init
+```
+
+To apply the preview, run the same command with `--apply`. This adds the `ember-a11y` server to `.vscode/mcp.json` and installs the skills in `.github/skills`. It preserves other JSON settings, but refuses a conflicting server, modified or unmanaged skill files, symlinks, and invalid or commented JSON. Resolve conflicts or edit the configuration manually before retrying. If a write fails, some skill files may already have changed; review them before retrying. Restart your agent to load the configuration and skills.
+
 **VS Code (GitHub Copilot):** create `.vscode/mcp.json` in your Ember app:
 
 ```json
@@ -143,6 +151,8 @@ npx --yes --package=ember-a11y-mcp ember-a11y-install-skills
 ```
 
 The command also installs their shared reference files. Run it again after updating the package to update unchanged installed files. It refuses to overwrite locally modified files or different unmanaged files. Review and reconcile those files before retrying. It does not modify user-wide skills. The bundled skills were adapted from [a11y-ai-skills](https://github.com/MelSumner/a11y-ai-skills).
+
+Add `--dry-run` to preview skill changes and check for conflicts without writing files.
 
 ### 4. Optional: add it to your app
 

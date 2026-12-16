@@ -8,10 +8,21 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 
 const bin = fileURLToPath(new URL('../bin/ember-a11y-install-skills.js', import.meta.url));
 let dir;
-const run = () => spawnSync(process.execPath, [bin], { cwd: dir, encoding: 'utf8' });
+const run = (...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8' });
 
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'ea11y-skills-')); });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+test('dry run lists changes without writing and detects conflicts', () => {
+  const preview = run('--dry-run');
+  expect(preview.status, preview.stderr).toBe(0);
+  expect(preview.stdout).toMatch(/a11y-config\/SKILL\.md/);
+  expect(existsSync(join(dir, '.github'))).toBe(false);
+  mkdirSync(join(dir, '.github/skills/wcag-audit'), { recursive: true });
+  writeFileSync(join(dir, '.github/skills/wcag-audit/SKILL.md'), 'Existing skill\n');
+  expect(run('--dry-run').stderr).toMatch(/unmanaged file/);
+  expect(existsSync(join(dir, '.github/skills/a11y-config'))).toBe(false);
+});
 
 test('installs both skills and their shared references and can run again', () => {
   expect(run().status).toBe(0);
